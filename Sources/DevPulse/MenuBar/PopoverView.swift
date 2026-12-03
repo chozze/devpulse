@@ -11,6 +11,9 @@ struct PopoverView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
+            if let version = model.updates.availableVersion {
+                updateRow(version)
+            }
             // One shared clock for every relative time; it ticks only while the window is shown.
             TimelineView(.everyMinute) { context in
                 ScrollView {
@@ -45,6 +48,26 @@ struct PopoverView: View {
         }
         .padding(.horizontal, 16)
         .frame(height: 52)
+    }
+
+    /// A newer DevPulse that the user has not installed or skipped; the button brings Sparkle's
+    /// dialog to the front.
+    private func updateRow(_ version: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.down.circle.fill")
+                .font(.system(size: 15))
+                .foregroundStyle(Lookout.interaction)
+            Text(UpdateText.row(version: version))
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Lookout.primary)
+            Spacer(minLength: 8)
+            Button("Install…", action: model.updates.showAvailableUpdate)
+                .controlSize(.small)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 40)
+        .background(Lookout.selection)
+        .overlay(alignment: .top) { Rectangle().fill(Lookout.divider).frame(height: 1) }
     }
 
     @ViewBuilder

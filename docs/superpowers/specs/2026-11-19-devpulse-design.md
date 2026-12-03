@@ -103,6 +103,13 @@ The project follows the user's `new-macos-app` skill pipeline:
 Automatic background updates **ask first**, using Sparkle's standard dialog. That is my call; the
 user did not object to it.
 
+DevPulse has no Dock icon, and macOS may not let it come forward at launch, so Sparkle's dialog
+could open behind other apps' windows unseen. An update found by the launch check is therefore:
+- shown in Sparkle's dialog, floated above other apps' windows;
+- announced in one notification per version; a click brings the dialog to the front;
+- offered in a row at the top of the menu bar window ("Update 0.18.0 available", Install…) until
+  the user installs or skips it. "Remind Me Later" keeps the row.
+
 Getting the CLI onto `PATH` must be as simple as possible for the user (see 5.6).
 
 Decided by the user at approval:

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- An update DevPulse finds at launch is no longer hidden: its dialog now stays above other
+  apps' windows. Until the update is installed or skipped, a notification and a row at the top
+  of the menu bar window offer it; Install… brings the dialog back.
+
 ## 0.17.0 — 2026-11-25
 
 - See the tickets you created that are in a status of your choice, In Review by default, whoever
