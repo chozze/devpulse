@@ -5,13 +5,13 @@
     <link>https://jiripisa.github.io/devpulse/</link>
     <description>DevPulse updates</description>
     <item>
-      <title>DevPulse 0.17.0</title>
-      <sparkle:version>0.17.0</sparkle:version>
-      <sparkle:shortVersionString>0.17.0</sparkle:shortVersionString>
+      <title>DevPulse 0.17.1</title>
+      <sparkle:version>0.17.1</sparkle:version>
+      <sparkle:shortVersionString>0.17.1</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 25 Nov 2026 13:31:50 +0000</pubDate>
-      <description><![CDATA[<ul><li>See the tickets you created that are in a status of your choice, In Review by default, whoever works on them: their own section &quot;Created by me · In Review&quot; in the menu bar window, and panel 5 in the terminal dashboard. Set it in Settings › Jira (Show tickets I created, In status; several statuses separated by commas).</li><li>A notification when a ticket you created reaches one of those statuses; switch it off in Settings › Notifications › Jira.</li></ul>]]></description>
-      <enclosure url="https://github.com/jiripisa/devpulse/releases/download/v0.17.0/DevPulse-0.17.0.dmg" type="application/octet-stream" sparkle:edSignature="2ik7iUjCsU5UCvMj9SQw1WsLZgEw9cm1598bYrTmHjYPUzSE8pcaziPq+qNotEZOYHE7U0Xab8E5zK7uFWW1DQ==" length="5953630"/>
+      <pubDate>Thu, 03 Dec 2026 13:58:53 +0000</pubDate>
+      <description><![CDATA[<ul><li>An update DevPulse finds at launch is no longer hidden: its dialog now stays above other apps&#x27; windows. Until the update is installed or skipped, a notification and a row at the top of the menu bar window offer it; Install… brings the dialog back.</li></ul>]]></description>
+      <enclosure url="https://github.com/jiripisa/devpulse/releases/download/v0.17.1/DevPulse-0.17.1.dmg" type="application/octet-stream" sparkle:edSignature="9XvLNypEFLjJAA5dPMAF5ryK93TFt4MWk8iZk2KiPkykXwUvyM4Luqm0O5DhOL/OFFmosh5u2FBKez7vXwX5Cg==" length="5969297"/>
     </item>
   </channel>
 </rss>

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.1 — 2026-12-03
 
 - An update DevPulse finds at launch is no longer hidden: its dialog now stays above other
   apps' windows. Until the update is installed or skipped, a notification and a row at the top
