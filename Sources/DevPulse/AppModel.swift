@@ -69,8 +69,10 @@ final class AppModel {
         let demo = Self.loadDemoSnapshot()
         demoSnapshot = demo
         server = SocketServer(path: demo == nil ? SocketServer.defaultPath : Self.demoSocketPath)
-        // A demo never checks for updates, neither at launch nor on Sparkle's schedule.
-        updates = UpdateService(disabledReason: demo == nil ? nil : DemoSnapshot.upgradeReport.message)
+        // A demo never checks for updates, neither at launch nor on Sparkle's schedule, unless
+        // `-DevPulseDemoChecksUpdates YES` asks it to (to see how an update is offered).
+        updates = UpdateService(
+            disabledReason: demo == nil || Self.demoChecksUpdates ? nil : DemoSnapshot.upgradeReport.message)
         let seen = SeenState.load(from: SeenState.defaultURL)
         self.seen = seen
         savedSeen = seen
@@ -148,6 +150,14 @@ final class AppModel {
         #endif
     }
 
+    private static var demoChecksUpdates: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "DevPulseDemoChecksUpdates")
+        #else
+        false
+        #endif
+    }
+
     private static var demoSocketPath: String {
         #if DEBUG
         SocketServer.demoPath
@@ -187,6 +197,10 @@ final class AppModel {
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
         default: break
         }
+        // `-DevPulseDemoUpdate <version>`: the popover offers that version.
+        if let version = UserDefaults.standard.string(forKey: "DevPulseDemoUpdate") {
+            updates.showDemoReminder(version: version)
+        }
         guard let argument = UserDefaults.standard.string(forKey: "DevPulseDemoOpen") else { return }
         switch DemoOpen(argument: argument) {
         case .launcher(let query, let select):
@@ -220,6 +234,8 @@ final class AppModel {
             self?.notifyChanges(old: old, new: new)
         }
         notifier.onOpen = { [weak self] target in self?.open(target) }
+        notifier.onShowUpdate = { [weak self] in self?.updates.showAvailableUpdate() }
+        updates.onNotify = { [weak self] version in self?.notifier.postUpdate(version: version) }
         notifier.requestPermission()
         applyLaunchAtLoginDefault()
         updateLaunchAtLoginStatus()

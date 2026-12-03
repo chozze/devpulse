@@ -287,6 +287,11 @@ gh auth login</code></pre>
           <dd>Quits the app. Notifications, the launcher and the terminal
           dashboard stop until it runs again.</dd>
         </dl>
+        <p>When a newer DevPulse is available, a row
+        <span class="ui">Update 0.18.0 available</span> shows below the Refresh
+        button until you install or skip that version;
+        <span class="ui">Install…</span> opens the update dialog (see
+        <a href="#updates">Updates</a>).</p>
         <p>A Jira key in a pull request's title or branch name links it to that
         ticket; a Jira key in a Claude Code session's folder name does the same
         for the session. Names such as <code>UTF-8</code> or <code>SHA-256</code>
@@ -605,6 +610,10 @@ gh auth login</code></pre>
         <span class="ui">Notifications are turned off for DevPulse in System
         Settings.</span>; <span class="ui">Open System Settings</span> takes you
         there.</p>
+        <p>A new version of DevPulse is announced as well, once per version;
+        that notification follows
+        <span class="ui">Check for updates automatically</span> in
+        <a href="#updates">Updates</a>, not a switch here.</p>
       </section>
 
       <section id="general">
@@ -658,7 +667,15 @@ gh auth login</code></pre>
         <h2>Updates</h2>
         <p>At every launch DevPulse asks whether a newer version exists and, if
         so, offers it in a dialog with the release notes; nothing is installed
-        without your OK. <span class="ui">Settings… › Updates</span> has:</p>
+        without your OK. The dialog stays above other apps' windows, and a
+        notification <span class="ui">DevPulse 0.18.0 is available</span> brings
+        it back with a click. Until you install the version or choose
+        <span class="ui">Skip This Version</span>, the top of the
+        <a href="#popover">menu bar window</a> shows
+        <span class="ui">Update 0.18.0 available</span>; its
+        <span class="ui">Install…</span> button opens the dialog again, also
+        after <span class="ui">Remind Me Later</span>.
+        <span class="ui">Settings… › Updates</span> has:</p>
         <dl class="controls">
           <dt>Check for updates automatically</dt>
           <dd>On by default. Off, DevPulse no longer asks at launch.</dd>

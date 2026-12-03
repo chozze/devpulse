@@ -288,6 +288,10 @@ gh auth login</code></pre>
           <dd>Ukončí aplikaci. Notifikace, rychlé hledání i přehled v terminálu
           stojí, dokud ji znovu nespustíte.</dd>
         </dl>
+        <p>Když je k dispozici novější DevPulse, ukáže se pod tlačítkem
+        Refresh řádek <span class="ui">Update 0.18.0 available</span>, dokud
+        verzi nenainstalujete nebo nepřeskočíte; <span class="ui">Install…</span>
+        otevře dialog s aktualizací (viz <a href="#updates">Aktualizace</a>).</p>
         <p>Klíč z Jiry v názvu nebo větvi pull requestu ho s tiketem propojí;
         klíč v názvu složky session Claude Code udělá totéž pro session. Názvy
         jako <code>UTF-8</code> nebo <code>SHA-256</code> se za klíče
@@ -605,6 +609,10 @@ gh auth login</code></pre>
         <span class="ui">Notifications are turned off for DevPulse in System
         Settings.</span> a tlačítko <span class="ui">Open System Settings</span>
         vás tam přenese.</p>
+        <p>Notifikací se ohlašuje i nová verze DevPulse, jednou pro každou
+        verzi; ta se neřídí přepínačem zde, ale volbou
+        <span class="ui">Check for updates automatically</span> v části
+        <a href="#updates">Aktualizace</a>.</p>
       </section>
 
       <section id="general">
@@ -658,8 +666,16 @@ gh auth login</code></pre>
         <h2>Aktualizace</h2>
         <p>Při každém spuštění se DevPulse podívá, jestli existuje novější verze,
         a pokud ano, nabídne ji v dialogu s poznámkami k verzi; bez vašeho
-        souhlasu se nic nenainstaluje. <span class="ui">Settings… › Updates</span>
-        nabízí:</p>
+        souhlasu se nic nenainstaluje. Dialog zůstává nad okny ostatních
+        aplikací a kliknutím na notifikaci
+        <span class="ui">DevPulse 0.18.0 is available</span> ho vyvoláte znovu.
+        Dokud verzi nenainstalujete nebo nezvolíte
+        <span class="ui">Skip This Version</span>, ukazuje
+        <a href="#popover">okno v menu baru</a> nahoře řádek
+        <span class="ui">Update 0.18.0 available</span>; jeho tlačítko
+        <span class="ui">Install…</span> dialog znovu otevře, i po volbě
+        <span class="ui">Remind Me Later</span>.
+        <span class="ui">Settings… › Updates</span> nabízí:</p>
         <dl class="controls">
           <dt>Check for updates automatically</dt>
           <dd>Ve výchozím stavu zapnuto. Vypnuté znamená, že se DevPulse při

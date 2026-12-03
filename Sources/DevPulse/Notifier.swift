@@ -11,6 +11,8 @@ final class Notifier: NSObject {
     /// Nil until the system has answered; Settings shows a hint when notifications are denied.
     private(set) var authorization: UNAuthorizationStatus?
     @ObservationIgnored var onOpen: ((OpenTarget) -> Void)?
+    /// A click on the notification of an available update.
+    @ObservationIgnored var onShowUpdate: (() -> Void)?
 
     @ObservationIgnored private let center = UNUserNotificationCenter.current()
     @ObservationIgnored private let log = Logger(subsystem: "io.jp4.devpulse", category: "notify")
@@ -57,6 +59,24 @@ final class Notifier: NSObject {
         }
         log.info("Posted \(events.count, privacy: .public) notification(s)")
     }
+
+    /// A newer DevPulse that a check Sparkle ran on its own found; one per version.
+    func postUpdate(version: String) {
+        let content = UNMutableNotificationContent()
+        content.title = UpdateText.notificationTitle(version: version)
+        content.body = UpdateText.notificationBody
+        content.sound = .default
+        content.threadIdentifier = "update"
+        content.userInfo = UpdateText.notificationUserInfo
+        // The same identifier replaces an older version's notification still in the list.
+        let request = UNNotificationRequest(identifier: "update", content: content, trigger: nil)
+        let log = self.log
+        center.add(request) { error in
+            if let error {
+                log.error("Update notification not posted: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
 }
 
 extension Notifier: UNUserNotificationCenterDelegate {
@@ -69,9 +89,13 @@ extension Notifier: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-              let target = OpenTarget(userInfo: response.notification.request.content.userInfo)
-        else { return }
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+        let userInfo = response.notification.request.content.userInfo
+        if UpdateText.isUpdateNotification(userInfo: userInfo) {
+            await MainActor.run { onShowUpdate?() }
+            return
+        }
+        guard let target = OpenTarget(userInfo: userInfo) else { return }
         await MainActor.run { onOpen?(target) }
     }
 }

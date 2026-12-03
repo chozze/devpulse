@@ -8,16 +8,32 @@ import Sparkle
 /// Auto-update on Sparkle: the feed and the EdDSA public key come from
 /// Info.plist (`SUFeedURL`, `SUPublicEDKey`). Every launch asks the feed
 /// for a newer version; Sparkle's standard dialog offers it and installs
-/// only after the user agrees. `devpulse upgrade` installs without a dialog
-/// (`runHeadless`).
+/// only after the user agrees. The dialog floats above other apps, a check
+/// Sparkle ran on its own posts a notification, and the popover keeps a row
+/// until the user installs or skips the version (`availableVersion`).
+/// `devpulse upgrade` installs without a dialog (`runHeadless`).
 @MainActor
 @Observable
 final class UpdateService {
 
     @ObservationIgnored private let updater: SPUUpdater
     @ObservationIgnored private let userDriver: RoutingUserDriver
-    /// The standard driver holds its delegate weakly.
+    /// The standard driver and the updater hold their delegates weakly.
     @ObservationIgnored private let reminders = ScheduledUpdateReminders()
+    @ObservationIgnored private let choices = UpdateChoices()
+    @ObservationIgnored private var reminder = UpdateReminder()
+    /// The version the popover offers, until it is installed or skipped.
+    private(set) var availableVersion: String?
+    /// Posts the notification for a version a check Sparkle ran on its own found. A version
+    /// found before the app set it waits here.
+    @ObservationIgnored var onNotify: ((String) -> Void)? {
+        didSet {
+            guard let onNotify, let pending = pendingNotice else { return }
+            pendingNotice = nil
+            onNotify(pending)
+        }
+    }
+    @ObservationIgnored private var pendingNotice: String?
     /// Why Sparkle did not start (e.g. a broken feed setting); `runHeadless` reports it.
     @ObservationIgnored private var startError: String?
     /// Sparkle's `canCheckForUpdates`.
@@ -39,8 +55,25 @@ final class UpdateService {
         let standard = SPUStandardUserDriver(hostBundle: .main, delegate: reminders)
         userDriver = RoutingUserDriver(standard: standard)
         updater = SPUUpdater(hostBundle: .main, applicationBundle: .main,
-                             userDriver: userDriver, delegate: nil)
+                             userDriver: userDriver, delegate: choices)
         automaticallyChecks = updater.automaticallyChecksForUpdates
+        reminders.onFound = { [weak self] version, userInitiated in
+            guard let self else { return }
+            let notify = self.reminder.found(version, userInitiated: userInitiated)
+            self.availableVersion = self.reminder.version
+            guard let notify else { return }
+            if let onNotify = self.onNotify { onNotify(notify) } else { self.pendingNotice = notify }
+        }
+        choices.onChoice = { [weak self] choice in
+            guard let self else { return }
+            self.reminder.chose(choice)
+            self.availableVersion = self.reminder.version
+        }
+        choices.onUpToDate = { [weak self] in
+            guard let self else { return }
+            self.reminder.upToDate()
+            self.availableVersion = self.reminder.version
+        }
         userDriver.onStartCheck = { [weak self] in self?.updater.checkForUpdates() }
         userDriver.onActiveChange = { [weak self] in self?.isUpgrading = $0 }
         if let disabledReason {
@@ -77,6 +110,19 @@ final class UpdateService {
         updater.checkForUpdates()
     }
 
+    #if DEBUG
+    /// `-DevPulseDemoUpdate <version>`: the popover's row in a demo, which never checks.
+    func showDemoReminder(version: String) {
+        availableVersion = version
+    }
+    #endif
+
+    /// The popover's row and the notification: brings the open dialog to the front, or checks
+    /// again when the user chose "Remind Me Later".
+    func showAvailableUpdate() {
+        updater.checkForUpdates()
+    }
+
     /// `devpulse upgrade`: checks, downloads, installs and relaunches without a dialog,
     /// reporting each phase (the caller broadcasts them to every client). A request while one
     /// runs joins it; one during Sparkle's own silent check waits for it; a dialog the user
@@ -90,16 +136,54 @@ final class UpdateService {
     }
 }
 
-/// Sparkle's gentle reminders for an app without a Dock icon: a scheduled update found while
-/// DevPulse is in the background brings the app forward, so the standard dialog is not hidden
-/// behind other apps.
-private final class ScheduledUpdateReminders: NSObject, SPUStandardUserDriverDelegate {
+/// Sparkle's gentle reminders for an app without a Dock icon. Sparkle opens the dialog for a
+/// check it ran on its own, but macOS may not let a menu bar app come forward, which leaves the
+/// dialog behind other apps' windows: it is raised above them and kept there. `onFound` feeds
+/// the popover's row and the notification.
+@MainActor
+private final class ScheduledUpdateReminders: NSObject, @preconcurrency SPUStandardUserDriverDelegate {
+    var onFound: ((String, Bool) -> Void)?
+
     var supportsGentleScheduledUpdateReminders: Bool { true }
 
     func standardUserDriverWillHandleShowingUpdate(_ handleShowingUpdate: Bool,
                                                    forUpdate update: SUAppcastItem,
                                                    state: SPUUserUpdateState) {
-        guard handleShowingUpdate, !state.userInitiated else { return }
-        MainActor.assumeIsolated { NSApp.activate() }
+        onFound?(update.displayVersionString, state.userInitiated)
+        guard handleShowingUpdate else { return }
+        if !state.userInitiated { NSApp.activate() }
+        // Sparkle shows the dialog right after this call.
+        DispatchQueue.main.async { Self.raiseUpdateDialog() }
+    }
+
+    /// Floats Sparkle's update dialog above other apps, whether or not DevPulse is active.
+    private static func raiseUpdateDialog() {
+        let alert = NSApp.windows.first {
+            $0.isVisible && $0.windowController.map { NSStringFromClass(type(of: $0)) } == "SUUpdateAlert"
+        }
+        guard let alert else { return }
+        alert.level = .floating
+        alert.orderFrontRegardless()
+    }
+}
+
+/// The user's answer in Sparkle's dialog, and a check that found nothing newer.
+@MainActor
+private final class UpdateChoices: NSObject, SPUUpdaterDelegate {
+    var onChoice: ((UpdateReminder.Choice) -> Void)?
+    var onUpToDate: (() -> Void)?
+
+    func updater(_ updater: SPUUpdater, userDidMake choice: SPUUserUpdateChoice,
+                 forUpdate updateItem: SUAppcastItem, state: SPUUserUpdateState) {
+        let mapped: UpdateReminder.Choice = switch choice {
+        case .install: .install
+        case .skip: .skip
+        default: .later
+        }
+        onChoice?(mapped)
+    }
+
+    func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
+        onUpToDate?()
     }
 }
