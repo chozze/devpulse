@@ -28,6 +28,9 @@ the Windows tray.
   you tick in the list loaded from GitHub (you can also type `owner/name`). PRs from other
   repositories are not shown and do not notify.
 - **Jira**: Settings › Jira: site, e-mail and an API token (kept in Windows Credential Manager).
+- **Order of tickets**: Settings › Jira › Board columns, `To Do, In Progress, In Review, Ready to QA`
+  by default: tickets are listed by their status in that order, like the board; other statuses
+  follow; the most recently updated first within a column.
 - **Claude Code**: sessions are read from WSL (`~/.claude/sessions`) of the default distribution,
   or the one named in Settings › Claude Code.
 

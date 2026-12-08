@@ -223,7 +223,7 @@ mod tests {
     #[test]
     fn titles() {
         assert_eq!(super::parse_title(r#""aiTitle":"Code review""#).as_deref(), Some("Code review"));
-        assert_eq!(super::parse_title(r#""customTitle":"Zastaralá ID""#).as_deref(), Some("Zastaralá ID"));
+        assert_eq!(super::parse_title(r#""customTitle":"Opravit výběr řádků""#).as_deref(), Some("Opravit výběr řádků"));
         assert_eq!(super::parse_title("\"aiTitle\":\"\""), None);
         assert_eq!(super::parse_title(""), None);
         assert!(super::is_session_id("758835cc-60a5-4ee1-b59e-70998d851bff"));

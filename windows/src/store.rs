@@ -10,7 +10,7 @@ use crate::notify::{self, Event, SeenState};
 use crate::platform::{self, secrets};
 use crate::settings::{Settings, Source};
 use chrono::Utc;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -21,6 +21,9 @@ pub enum CoreMsg {
     /// Saved tokens changed: read them again.
     SecretsChanged,
     Sessions(Result<Vec<ClaudeSession>, String>),
+    /// A PR was merged from the popup: take it off the lists now, and keep it off while
+    /// GitHub's search may still return it.
+    Merged(String),
 }
 
 pub enum CoreEvent {
@@ -38,6 +41,8 @@ pub struct Core {
     github_login: Option<String>,
     jira_account: Option<String>,
     tokens: TokenProvider,
+    /// PRs merged from the popup, by id, with when.
+    merged: HashMap<String, Instant>,
     jira: Option<Arc<JiraSource>>,
     last_attempt: Option<Instant>,
     emit: Box<dyn Fn(CoreEvent) + Send>,
@@ -55,6 +60,7 @@ impl Core {
             github_login: None,
             jira_account: None,
             tokens: TokenProvider::new(),
+            merged: HashMap::new(),
             jira: None,
             last_attempt: None,
             emit,
@@ -81,6 +87,12 @@ impl Core {
                     self.refresh();
                 }
                 Ok(CoreMsg::Sessions(report)) => self.apply_sessions(report),
+                Ok(CoreMsg::Merged(id)) => {
+                    self.merged.insert(id, Instant::now());
+                    let mut next = self.snapshot.clone();
+                    self.drop_merged(&mut next);
+                    self.publish(next);
+                }
                 Err(RecvTimeoutError::Timeout) => self.refresh(),
                 Err(RecvTimeoutError::Disconnected) => break,
             }
@@ -139,6 +151,7 @@ impl Core {
                     self.github_login = Some(result.viewer_login.clone());
                     next.my_pull_requests = result.mine;
                     next.review_requests = result.review_requests;
+                    self.drop_merged(&mut next);
                     next.sources.github = SourceStatus {
                         state: SourceState::Ok,
                         last_success: Some(moment),
@@ -210,8 +223,21 @@ impl Core {
             next.sources.claude = SourceStatus::new(SourceState::Fetching);
         }
 
+        // Like the board: To Do, In Progress, In Review, Ready to QA, then the rest.
+        let order = &self.settings.jira_status_order;
+        crate::jira::sort_by_columns(&mut next.tickets, order);
+        crate::jira::sort_by_columns(&mut next.created_tickets, order);
+
         self.publish(next);
         (self.emit)(CoreEvent::Refreshing(false));
+    }
+
+    /// Leaves out the PRs merged from the popup in the last 10 minutes.
+    fn drop_merged(&mut self, snapshot: &mut Snapshot) {
+        self.merged.retain(|_, at| at.elapsed() < Duration::from_secs(600));
+        let merged = &self.merged;
+        snapshot.my_pull_requests.retain(|pr| !merged.contains_key(&pr.id));
+        snapshot.review_requests.retain(|pr| !merged.contains_key(&pr.id));
     }
 
     /// Links each PR to a key of a project I have tickets in, or of a configured project.

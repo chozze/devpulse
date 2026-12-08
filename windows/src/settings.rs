@@ -81,6 +81,9 @@ pub struct Settings {
     pub jira_email: String,
     pub shows_created_tickets: bool,
     pub created_ticket_statuses: Vec<String>,
+    /// The board's columns, left to right: tickets are listed in this order of their status
+    /// (any case); other statuses follow, To Do before In Progress before Done.
+    pub jira_status_order: Vec<String>,
     /// The WSL distribution Claude Code runs in; empty for the default one.
     pub wsl_distro: String,
     pub launch_at_login: bool,
@@ -106,6 +109,7 @@ impl Default for Settings {
             jira_email: String::new(),
             shows_created_tickets: true,
             created_ticket_statuses: vec!["In Review".into()],
+            jira_status_order: ["To Do", "In Progress", "In Review", "Ready to QA"].map(String::from).to_vec(),
             wsl_distro: String::new(),
             launch_at_login: true,
             hotkey_enabled: true,
@@ -158,6 +162,7 @@ impl Settings {
             .filter(|p| p.chars().next().is_some_and(|c| c.is_ascii_uppercase()))
             .collect();
         self.created_ticket_statuses = clean_list(&self.created_ticket_statuses, 5);
+        self.jira_status_order = clean_list(&self.jira_status_order, 20);
         self.tracked_repos = clean_list(&self.tracked_repos, 200)
             .into_iter()
             .filter(|r| crate::github::is_repo(r))

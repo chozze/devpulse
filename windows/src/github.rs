@@ -97,7 +97,7 @@ fn token_from_hosts(text: &str) -> Option<String> {
 }
 
 const PR_FIELDS: &str = r#"
-    id number title url headRefName headRefOid updatedAt baseRefName isDraft mergeable
+    id number title url state headRefName headRefOid updatedAt baseRefName isDraft mergeable
     repository { nameWithOwner rebaseMergeAllowed }
     headRepository { nameWithOwner }
     reviewDecision
@@ -362,6 +362,11 @@ fn comment(node: &Value) -> Result<Comment, FetchError> {
 
 fn pull_request(node: &Value, requested_directly: bool) -> Result<Option<PullRequest>, FetchError> {
     let (Some(id), Some(number)) = (node["id"].as_str(), node["number"].as_i64()) else { return Ok(None) };
+    // GitHub's search index lags behind: a PR merged or closed a moment ago is still found by
+    // `is:open`, but its own fields are current.
+    if node["state"].as_str().is_some_and(|state| state != "OPEN") {
+        return Ok(None);
+    }
     let s = |key: &str| node[key].as_str().unwrap_or_default().to_string();
     let checks = node["commits"]["nodes"]
         .as_array()
@@ -506,6 +511,13 @@ mod tests {
         // No changes requested at all.
         let approved = json!({ "latestOpinionatedReviews": { "nodes": [ { "state": "APPROVED", "author": { "login": "a" } } ] } });
         assert_eq!(super::changes_requested_state(&approved), super::ChangesState::default());
+    }
+
+    #[test]
+    fn merged_pr_from_a_stale_search_is_left_out() {
+        use serde_json::json;
+        let node = json!({ "id": "PR_1", "number": 1, "state": "MERGED", "updatedAt": "2026-12-08T10:00:00Z" });
+        assert!(super::pull_request(&node, true).unwrap().is_none());
     }
 
     #[test]

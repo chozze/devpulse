@@ -121,6 +121,8 @@
         Stored in Windows Credential Manager.</div></label>
     <label class="field"><span>Projects (optional)</span><input type="text" id="jiraProjects" placeholder="STORE, WEB">
       <div class="hint">Comma-separated project keys PRs are linked to first.</div></label>
+    <label class="field"><span>Board columns</span><input type="text" id="jiraStatusOrder" placeholder="To Do, In Progress, In Review, Ready to QA">
+      <div class="hint">Tickets are listed in this order of their status, like the columns of your board. Other statuses follow.</div></label>
     <h3>Tickets I created</h3>
     <label class="check"><input type="checkbox" id="showsCreated"><span>Show my tickets that are in these statuses</span></label>
     <label class="field indent"><input type="text" id="createdStatuses" placeholder="In Review, QA">
@@ -264,6 +266,7 @@
       $("jiraProjects").value = settings.jiraProjects.join(", ");
       $("showsCreated").checked = settings.showsCreatedTickets;
       $("createdStatuses").value = settings.createdTicketStatuses.join(", ");
+      $("jiraStatusOrder").value = (settings.jiraStatusOrder || []).join(", ");
       $("wslDistro").value = settings.wslDistro;
     },
     repos(answer) {
@@ -322,6 +325,7 @@
     s.jiraProjects = list($("jiraProjects").value);
     s.showsCreatedTickets = $("showsCreated").checked;
     s.createdTicketStatuses = list($("createdStatuses").value);
+    s.jiraStatusOrder = list($("jiraStatusOrder").value);
     s.wslDistro = $("wslDistro").value.trim();
     post({ cmd: "save", settings: s, jiraToken: $("jiraToken").value.trim(), githubToken: $("githubToken").value.trim(), clearGithubToken: clearGithub });
   });

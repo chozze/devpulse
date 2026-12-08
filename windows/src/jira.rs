@@ -200,6 +200,24 @@ fn newest_first(nodes: &[Value]) -> Result<Vec<Comment>, FetchError> {
     Ok(all)
 }
 
+/// Orders tickets like the board's columns: by the position of their status in `order` (any
+/// case), then statuses not in it by category (To Do, In Progress, Done); the most recently
+/// updated first within a status.
+pub fn sort_by_columns(tickets: &mut [Ticket], order: &[String]) {
+    let rank = |t: &Ticket| match order.iter().position(|s| s.trim().eq_ignore_ascii_case(t.status.trim())) {
+        Some(i) => (i, 0u8),
+        None => (
+            order.len(),
+            match t.status_category {
+                StatusCategory::Todo => 0,
+                StatusCategory::InProgress => 1,
+                StatusCategory::Done => 2,
+            },
+        ),
+    };
+    tickets.sort_by(|a, b| rank(a).cmp(&rank(b)).then(b.updated_at.cmp(&a.updated_at)));
+}
+
 /// Jira dates: `2026-11-19T10:15:30.123+0100`; also a colon offset, `Z`, no fraction.
 pub fn parse_date(text: &str) -> Result<Date, FetchError> {
     if let Ok(d) = chrono::DateTime::parse_from_rfc3339(text) {
@@ -220,6 +238,41 @@ fn jql_string(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use crate::model::{StatusCategory, Ticket};
+
+    fn ticket(key: &str, status: &str, category: StatusCategory, updated: &str) -> Ticket {
+        Ticket {
+            key: key.into(),
+            summary: String::new(),
+            status: status.into(),
+            status_category: category,
+            priority: None,
+            url: String::new(),
+            updated_at: super::parse_date(updated).unwrap(),
+            comment_count: 0,
+            last_comment_at: None,
+            recent_comments: vec![],
+            related: vec![],
+        }
+    }
+
+    #[test]
+    fn board_column_order() {
+        use StatusCategory::*;
+        let mut tickets = vec![
+            ticket("A", "READY TO QA", InProgress, "2026-12-08T10:00:00Z"),
+            ticket("B", "In Review", InProgress, "2026-12-01T10:00:00Z"),
+            ticket("C", "Blocked", InProgress, "2026-12-08T10:00:00Z"),
+            ticket("D", "In Progress", InProgress, "2026-12-02T10:00:00Z"),
+            ticket("E", "To Do", Todo, "2026-12-01T10:00:00Z"),
+            ticket("F", "In Progress", InProgress, "2026-12-05T10:00:00Z"),
+            ticket("G", "Backlog", Todo, "2026-12-08T10:00:00Z"),
+        ];
+        let order: Vec<String> = ["To Do", "In Progress", "In Review", "Ready to QA"].map(String::from).to_vec();
+        super::sort_by_columns(&mut tickets, &order);
+        let keys: Vec<&str> = tickets.iter().map(|t| t.key.as_str()).collect();
+        assert_eq!(keys, ["E", "F", "D", "B", "A", "G", "C"]);
+    }
     #[test]
     fn dates() {
         assert!(super::parse_date("2026-11-19T10:15:30.123+0100").is_ok());

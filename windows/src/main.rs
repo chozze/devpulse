@@ -830,8 +830,12 @@ impl App {
             };
             let _ = proxy.lock().unwrap().send_event(UserEvent::PrActionDone(payload.to_string()));
             if result.is_ok() {
+                // A merged PR leaves the lists at once; the refreshes catch up with GitHub.
+                if kind == "merge" {
+                    let _ = core.send(CoreMsg::Merged(id.clone()));
+                }
                 // A rebase runs on GitHub after the call returns; look again twice.
-                let delays: &[u64] = if kind == "rebase" { &[4, 12] } else { &[1] };
+                let delays: &[u64] = if kind == "rebase" { &[4, 12] } else { &[1, 5] };
                 for delay in delays {
                     std::thread::sleep(Duration::from_secs(*delay));
                     let _ = core.send(CoreMsg::Refresh);

@@ -61,10 +61,10 @@ mod tests {
 
     #[test]
     fn finds_keys() {
-        assert_eq!(find("fix/WT-838-select-all"), Some("WT-838".into()));
+        assert_eq!(find("fix/ABC-123-select-all"), Some("ABC-123".into()));
         assert_eq!(find("UTF-8 and STORE-12"), Some("STORE-12".into()));
-        assert_eq!(find("xWT-838"), None);
-        assert_eq!(find("WT-838x"), None);
+        assert_eq!(find("xABC-123"), None);
+        assert_eq!(find("ABC-123x"), None);
         assert_eq!(find("W-1"), None);
     }
 }
