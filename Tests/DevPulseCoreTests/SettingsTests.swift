@@ -22,6 +22,7 @@ private func withFreshDefaults(_ body: (UserDefaults) throws -> Void) rethrows {
         #expect(Source.allCases.allSatisfy { settings.sourceEnabled[$0] == true })
         #expect(settings.includeTeamReviewRequests == false)
         #expect(settings.githubRepos.isEmpty)
+        #expect(settings.trackedRepos.isEmpty)
         #expect(settings.jiraProjects.isEmpty)
         #expect(settings.jiraSite == nil)
         #expect(settings.jiraEmail == nil)
@@ -72,6 +73,7 @@ private func withFreshDefaults(_ body: (UserDefaults) throws -> Void) rethrows {
         settings.triggers[.prBotComment] = true
         settings.includeTeamReviewRequests = true
         settings.githubRepos = ["acme/app", "acme/api"]
+        settings.trackedRepos = ["acme/app", "other/lib"]
         settings.jiraProjects = ["ACME"]
         settings.jiraSite = URL(string: "https://acme.atlassian.net")
         settings.jiraEmail = "me@acme.test"
@@ -182,6 +184,26 @@ private func withFreshDefaults(_ body: (UserDefaults) throws -> Void) rethrows {
         var settings = AppSettings()
         settings.createdTicketStatuses = ["QA ", "qa", " "]
         #expect(settings.createdTicketStatuses == ["QA"])
+    }
+
+    @Test func trackedReposAreCleanedAndMissingInOlderSettings() throws {
+        var settings = AppSettings()
+        settings.trackedRepos = ["acme/store", "Acme/Store", "bad repo", "https://github.com/acme/api/pull/3"]
+        #expect(settings.trackedRepos == ["acme/store", "acme/api"])
+        settings.trackedRepos = (1...120).map { "o/r\($0)" }
+        #expect(settings.trackedRepos.count == AppSettings.maxTrackedRepos)
+        let old = Data(#"{"githubRepos":["acme/store"]}"#.utf8)
+        #expect(try JSONDecoder().decode(AppSettings.self, from: old).trackedRepos.isEmpty)
+    }
+
+    @Test func trackedRepoChangesRefetch() {
+        let old = AppSettings()
+        var new = old
+        new.trackedRepos = ["acme/store"]
+        #expect(new.requiresRefetch(comparedTo: old))
+        new = old
+        new.githubRepos = ["acme/store"]
+        #expect(!new.requiresRefetch(comparedTo: old))
     }
 
     @Test func createdTicketChangesRefetch() {

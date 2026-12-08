@@ -124,6 +124,9 @@ private struct GitHubSettingsView: View {
     /// The repository list as typed; parsed into the settings on every change, but shown as
     /// typed so a trailing comma or space survives until the next key is typed.
     @State private var repos = ""
+    /// Whether only the ticked repositories are tracked. Kept apart from the settings, where an
+    /// empty list means all repositories, so the list stays open before the first tick.
+    @State private var tracksSelected = false
 
     var body: some View {
         Form {
@@ -149,9 +152,30 @@ private struct GitHubSettingsView: View {
                 Text("Repositories (owner/name), separated by commas, in which the quick launcher looks up a bare number and `gh <number>`. Empty means the repositories of your pull requests.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section {
+                Picker("Show pull requests from", selection: $tracksSelected) {
+                    Text("All repositories").tag(false)
+                    Text("Selected repositories").tag(true)
+                }
+                .pickerStyle(.radioGroup)
+                .onChange(of: tracksSelected) { if !tracksSelected { model.settings.trackedRepos = [] } }
+                if tracksSelected {
+                    TrackedRepositoriesPicker(model: model)
+                }
+            } footer: {
+                Text(tracksSelected && model.settings.trackedRepos.isEmpty
+                     ? "Tick at least one repository; until then the pull requests of all repositories are shown."
+                     : "Your pull requests and review requests in other repositories are not shown and do not notify.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
-        .onAppear { repos = AppSettings.reposText(model.settings.githubRepos) }
+        // The window takes each tab's height; the repository list needs room.
+        .frame(height: tracksSelected ? 680 : nil)
+        .onAppear {
+            repos = AppSettings.reposText(model.settings.githubRepos)
+            tracksSelected = !model.settings.trackedRepos.isEmpty
+        }
     }
 
     @ViewBuilder
@@ -176,6 +200,114 @@ private struct GitHubSettingsView: View {
     private var placeholderRepos: String {
         let fromPullRequests = AppSettings.reposByFrequency(model.snapshot.myPullRequests)
         return fromPullRequests.isEmpty ? "owner/name, owner/other" : AppSettings.reposText(fromPullRequests)
+    }
+}
+
+/// The repositories GitHub lists for me, each with a checkbox: a ticked one is tracked. The
+/// filter field also takes an `owner/name` GitHub did not list (anyone's public repository).
+private struct TrackedRepositoriesPicker: View {
+    @Bindable var model: AppModel
+    @State private var repositories: [RepositorySummary]?
+    @State private var error: String?
+    @State private var isLoading = false
+    @State private var filter = ""
+    @State private var showsArchived = false
+
+    var body: some View {
+        TextField("Filter", text: $filter, prompt: Text("Filter, or type owner/name to add one"))
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 6) {
+                if let typed = typedRepository {
+                    Toggle(isOn: binding(for: typed)) { Text("Add \(typed)") }
+                }
+                ForEach(rows) { repository in
+                    Toggle(isOn: binding(for: repository.nameWithOwner)) { label(for: repository) }
+                }
+                if let placeholder {
+                    Text(placeholder).foregroundStyle(.secondary)
+                }
+            }
+            .toggleStyle(.checkbox)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
+        }
+        .frame(height: 220)
+        HStack {
+            Text("\(model.settings.trackedRepos.count) selected").foregroundStyle(.secondary)
+            Spacer()
+            Toggle("Show archived", isOn: $showsArchived).toggleStyle(.checkbox)
+            if isLoading { ProgressView().controlSize(.small) }
+            Button("Reload") { Task { await load() } }.disabled(isLoading)
+        }
+        .task { if repositories == nil { await load() } }
+    }
+
+    /// The tracked repositories GitHub did not list first, then GitHub's list; archived ones
+    /// only when asked for or tracked; all narrowed by the filter.
+    private var rows: [RepositorySummary] {
+        let listed = repositories ?? []
+        let known = Set(listed.map { $0.nameWithOwner.lowercased() })
+        let unlisted = model.settings.trackedRepos
+            .filter { !known.contains($0.lowercased()) }
+            .map { RepositorySummary(nameWithOwner: $0, isPrivate: false, isArchived: false, pushedAt: nil) }
+        let query = filter.trimmingCharacters(in: .whitespaces).lowercased()
+        return (unlisted + listed).filter { repository in
+            (showsArchived || !repository.isArchived || isTracked(repository.nameWithOwner))
+                && (query.isEmpty || repository.nameWithOwner.lowercased().contains(query))
+        }
+    }
+
+    /// A complete `owner/name` in the filter that is neither listed nor tracked yet.
+    private var typedRepository: String? {
+        let typed = filter.trimmingCharacters(in: .whitespaces)
+        guard AppSettings.isRepo(typed), !isTracked(typed),
+              !(repositories ?? []).contains(where: { $0.nameWithOwner.caseInsensitiveCompare(typed) == .orderedSame })
+        else { return nil }
+        return typed
+    }
+
+    private var placeholder: String? {
+        if repositories == nil {
+            return error.map { "Could not load the repositories: \($0)" } ?? "Loading the repositories from GitHub…"
+        }
+        return rows.isEmpty && typedRepository == nil ? "No repository matches." : nil
+    }
+
+    private func label(for repository: RepositorySummary) -> some View {
+        HStack(spacing: 6) {
+            Text(repository.nameWithOwner)
+            if repository.isPrivate {
+                Image(systemName: "lock").foregroundStyle(.secondary).help("Private")
+            }
+            if repository.isArchived {
+                Text("archived").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func isTracked(_ name: String) -> Bool {
+        model.settings.trackedRepos.contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    private func binding(for name: String) -> Binding<Bool> {
+        Binding(
+            get: { isTracked(name) },
+            set: { on in
+                var tracked = model.settings.trackedRepos.filter { $0.caseInsensitiveCompare(name) != .orderedSame }
+                if on { tracked.append(name) }
+                model.settings.trackedRepos = tracked
+            })
+    }
+
+    private func load() async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            repositories = try await model.repositories()
+            error = nil
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 }
 

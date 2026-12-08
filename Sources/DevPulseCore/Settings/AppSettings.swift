@@ -93,6 +93,11 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var githubRepos: [String] {
         didSet { githubRepos = Self.cleanRepos(githubRepos) }
     }
+    /// The repositories (`owner/name`) whose pull requests and review requests are shown and
+    /// notified, at most `maxTrackedRepos`. Empty means all of them.
+    public var trackedRepos: [String] {
+        didSet { trackedRepos = Self.cleanRepos(trackedRepos, limit: Self.maxTrackedRepos) }
+    }
     /// The Jira projects (keys like `STORE`) the launcher looks a bare number and
     /// `jira <number>` up in, at most `maxJiraProjects`; the first one's row stays when the
     /// ticket does not exist. Empty means the projects of my tickets, most tickets first.
@@ -121,6 +126,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
             uniqueKeysWithValues: NotificationTrigger.allCases.map { ($0, $0.defaultEnabled) }),
         includeTeamReviewRequests: Bool = false,
         githubRepos: [String] = [],
+        trackedRepos: [String] = [],
         jiraProjects: [String] = [],
         jiraSite: URL? = nil,
         jiraEmail: String? = nil,
@@ -136,6 +142,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.triggers = triggers
         self.includeTeamReviewRequests = includeTeamReviewRequests
         self.githubRepos = Self.cleanRepos(githubRepos)
+        self.trackedRepos = Self.cleanRepos(trackedRepos, limit: Self.maxTrackedRepos)
         self.jiraProjects = Self.cleanProjects(jiraProjects)
         self.jiraSite = jiraSite
         self.jiraEmail = jiraEmail
@@ -153,7 +160,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     // Missing keys (older or hand-edited settings) fall back to the defaults.
     private enum CodingKeys: String, CodingKey {
         case refreshInterval, sourceEnabled, notificationsEnabled, triggers, includeTeamReviewRequests
-        case githubRepos, jiraProjects, jiraSite, jiraEmail, hotkey, launchAtLogin, appearance
+        case githubRepos, trackedRepos, jiraProjects, jiraSite, jiraEmail, hotkey, launchAtLogin, appearance
         case showsCreatedTickets, createdTicketStatuses
         /// Before 0.10 there was one project; it becomes the only entry of `jiraProjects`.
         case defaultJiraProject
@@ -169,6 +176,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         try c.encode(triggers, forKey: .triggers)
         try c.encode(includeTeamReviewRequests, forKey: .includeTeamReviewRequests)
         try c.encode(githubRepos, forKey: .githubRepos)
+        try c.encode(trackedRepos, forKey: .trackedRepos)
         try c.encode(jiraProjects, forKey: .jiraProjects)
         try c.encodeIfPresent(jiraSite, forKey: .jiraSite)
         try c.encodeIfPresent(jiraEmail, forKey: .jiraEmail)
@@ -194,6 +202,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
                 ?? d.includeTeamReviewRequests,
             githubRepos: try c.decodeIfPresent([String].self, forKey: .githubRepos)
                 ?? (try c.decodeIfPresent(String.self, forKey: .defaultRepo)).map { [$0] } ?? [],
+            trackedRepos: try c.decodeIfPresent([String].self, forKey: .trackedRepos) ?? [],
             jiraProjects: try c.decodeIfPresent([String].self, forKey: .jiraProjects)
                 ?? (try c.decodeIfPresent(String.self, forKey: .defaultJiraProject)).map { [$0] } ?? [],
             jiraSite: try c.decodeIfPresent(URL.self, forKey: .jiraSite),
@@ -219,10 +228,11 @@ public struct AppSettings: Codable, Sendable, Equatable {
     }
 
     /// Whether going from `old` to these settings changes what the sources fetch (a switched
-    /// source, team review requests, the Jira site or e-mail, the created tickets' statuses), so
-    /// the shell refetches right away.
+    /// source, team review requests, the tracked repositories, the Jira site or e-mail, the
+    /// created tickets' statuses), so the shell refetches right away.
     public func requiresRefetch(comparedTo old: AppSettings) -> Bool {
         sourceEnabled != old.sourceEnabled || includeTeamReviewRequests != old.includeTeamReviewRequests
+            || trackedRepos != old.trackedRepos
             || jiraSite != old.jiraSite || jiraEmail != old.jiraEmail
             || watchedCreatedTicketStatuses != old.watchedCreatedTicketStatuses
     }
@@ -271,6 +281,10 @@ public struct AppSettings: Codable, Sendable, Equatable {
     /// All repositories are asked about in one GitHub request; the list stays short anyway.
     public static let maxGitHubRepos = 10
 
+    /// The tracked repositories filter the PRs GitHub returns; a long list only costs the
+    /// filter, but Settings lists them all.
+    public static let maxTrackedRepos = 100
+
     /// The repositories in what was typed in Settings: `owner/name` or a GitHub URL, separated
     /// by commas or spaces, each once (without regard to case), invalid ones left out.
     public static func parseRepos(_ text: String) -> [String] {
@@ -287,7 +301,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         text.wholeMatch(of: /[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+/) != nil && !text.contains("..")
     }
 
-    private static func cleanRepos(_ repos: [String]) -> [String] {
+    private static func cleanRepos(_ repos: [String], limit: Int = AppSettings.maxGitHubRepos) -> [String] {
         var seen = Set<String>()
         let cleaned = repos
             .map { raw -> String in
@@ -308,7 +322,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
                 return repo
             }
             .filter { isRepo($0) && seen.insert($0.lowercased()).inserted }
-        return Array(cleaned.prefix(maxGitHubRepos))
+        return Array(cleaned.prefix(limit))
     }
 
     /// Every Jira project of these tickets, the one with the most tickets first (ties

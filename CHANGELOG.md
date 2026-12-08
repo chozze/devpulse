@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Choose which repositories DevPulse follows: Settings › GitHub › Show pull requests from, All
+  repositories or Selected repositories, ticked in a list of your repositories loaded from
+  GitHub (or typed as owner/name). Your pull requests and review requests in other repositories
+  are left out of the menu bar window and the terminal dashboard, and do not notify.
+
 ## 0.17.1 — 2026-12-03
 
 - An update DevPulse finds at launch is no longer hidden: its dialog now stays above other

@@ -7,6 +7,14 @@ import Testing
 private final class FakeGitHub: GitHubFetching {
     let results = Mutex<[Result<GitHubResult, Error>]>([])
     let teamFlags = Mutex<[Bool]>([])
+    /// The tracked repositories of every fetch, and the answer to the repository list.
+    let repoLists = Mutex<[[String]]>([])
+    let repositories = Mutex<[RepositorySummary]>([])
+    func fetch(includeTeamRequests: Bool, repos: [String]) async throws -> GitHubResult {
+        repoLists.withLock { $0.append(repos) }
+        return try await fetch(includeTeamRequests: includeTeamRequests)
+    }
+    func fetchRepositories() async throws -> [RepositorySummary] { repositories.withLock { $0 } }
     let pullRequestLookups = Mutex<[String]>([])
     func fetchPullRequests(_ refs: [PullRequestRef]) async throws -> PullRequestLookup {
         pullRequestLookups.withLock { $0.append(refs.map { "\($0.repo)#\($0.number)" }.joined(separator: ",")) }
@@ -237,6 +245,37 @@ private final class FakeClock: Sendable {
         await rig.store.refresh([.github])
         #expect(rig.store.snapshot.sources.github.state == .ok)
         #expect(rig.store.snapshot.sources.github.message == "a; b")
+    }
+
+    @Test func onlyTrackedRepositoriesAreShown() async {
+        var settings = AppSettings()
+        settings.trackedRepos = ["acme/store"]
+        let rig = Rig(settings: settings)
+        rig.github.results.withLock {
+            $0 = [.success(GitHubResult(
+                viewerLogin: "me", mine: [makePR(repo: "acme/store", number: 1), makePR(repo: "acme/api", number: 2)],
+                reviewRequests: [makePR(repo: "ACME/Store", number: 3), makePR(repo: "other/lib", number: 4)]))]
+        }
+        await rig.store.refresh([.github])
+        #expect(rig.store.snapshot.myPullRequests.map(\.number) == [1])
+        #expect(rig.store.snapshot.reviewRequests.map(\.number) == [3])
+        #expect(rig.github.repoLists.withLock { $0 } == [["acme/store"]])
+
+        rig.store.settings.trackedRepos = []
+        await rig.store.refresh([.github])
+        #expect(rig.store.snapshot.myPullRequests.map(\.number) == [1, 2])
+        #expect(rig.store.snapshot.reviewRequests.map(\.number) == [3, 4])
+    }
+
+    @Test func repositoriesComeFromGitHubWhileItIsOn() async throws {
+        let rig = Rig()
+        let repo = RepositorySummary(nameWithOwner: "acme/store", isPrivate: true, isArchived: false, pushedAt: nil)
+        rig.github.repositories.withLock { $0 = [repo] }
+        #expect(try await rig.store.repositories() == [repo])
+        var off = AppSettings()
+        off.sourceEnabled[.github] = false
+        let offRig = Rig(settings: off)
+        await #expect(throws: LookupUnavailable.self) { try await offRig.store.repositories() }
     }
 
     @Test func teamRequestsFlagComesFromSettings() async {

@@ -25,19 +25,51 @@ enum GitHubQuery {
         """
     }
 
-    static func text(includeTeamRequests: Bool) -> String {
+    /// GitHub's search takes at most 256 characters of query text.
+    static let maxSearchLength = 256
+
+    /// `base`, narrowed to these repositories (plain `owner/name`, see `AppSettings.isRepo`)
+    /// when they fit into one search; a longer list is left to the source's filter.
+    static func terms(_ base: String, repos: [String]) -> String {
+        guard !repos.isEmpty else { return base }
+        let narrowed = ([base] + repos.map { "repo:\($0)" }).joined(separator: " ")
+        return narrowed.count <= maxSearchLength ? narrowed : base
+    }
+
+    static func text(includeTeamRequests: Bool, repos: [String] = []) -> String {
         var searches = [
-            search(alias: "mine", terms: "is:open is:pr author:@me archived:false"),
-            search(alias: "direct", terms: "is:open is:pr user-review-requested:@me"),
+            search(alias: "mine", terms: terms("is:open is:pr author:@me archived:false", repos: repos)),
+            search(alias: "direct", terms: terms("is:open is:pr user-review-requested:@me", repos: repos)),
         ]
         if includeTeamRequests {
-            searches.append(search(alias: "team", terms: "is:open is:pr review-requested:@me"))
+            searches.append(search(alias: "team", terms: terms("is:open is:pr review-requested:@me", repos: repos)))
         }
         return "query { viewer { login } \(searches.joined(separator: "\n")) }"
     }
 
-    static func body(includeTeamRequests: Bool) throws -> Data {
-        try JSONEncoder().encode(["query": text(includeTeamRequests: includeTeamRequests)])
+    static func body(includeTeamRequests: Bool, repos: [String] = []) throws -> Data {
+        try JSONEncoder().encode(["query": text(includeTeamRequests: includeTeamRequests, repos: repos)])
+    }
+
+    /// The most pages of 100 repositories Settings lists to track.
+    static let maxRepositoryPages = 5
+
+    /// One page of the repositories Settings offers to track: mine, those I collaborate on and
+    /// those of my organisations, most recently pushed first. The first page also brings the
+    /// repositories I contributed to (commits, PRs, reviews), which can be anyone's.
+    static func repositoriesBody(after cursor: String?) throws -> Data {
+        let fields = "nameWithOwner isPrivate isArchived pushedAt"
+        let contributed = cursor == nil
+            ? "repositoriesContributedTo(first: 100, includeUserRepositories: true, "
+                + "contributionTypes: [COMMIT, PULL_REQUEST, PULL_REQUEST_REVIEW]) { nodes { \(fields) } }"
+            : ""
+        let query = "query($after: String) { viewer { "
+            + "repositories(first: 100, after: $after, affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER], "
+            + "orderBy: {field: PUSHED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { \(fields) } } "
+            + "\(contributed) } }"
+        var variables: [String: Any] = [:]
+        if let cursor { variables["after"] = cursor }
+        return try JSONSerialization.data(withJSONObject: ["query": query, "variables": variables])
     }
 
     /// The launcher's lookup of PRs by number: one aliased `repository { pullRequest }` per ref

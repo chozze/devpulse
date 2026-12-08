@@ -3,6 +3,10 @@ import os
 
 public protocol GitHubFetching: Sendable {
     func fetch(includeTeamRequests: Bool) async throws -> GitHubResult
+    /// The same for these repositories (`owner/name`) only; empty means all of them.
+    func fetch(includeTeamRequests: Bool, repos: [String]) async throws -> GitHubResult
+    /// The repositories Settings offers to track.
+    func fetchRepositories() async throws -> [RepositorySummary]
     /// PRs by repository and number, for the launcher, in one request.
     func fetchPullRequests(_ refs: [PullRequestRef]) async throws -> PullRequestLookup
     /// The PRs that name a Jira key in these repositories, for the launcher.
@@ -12,6 +16,15 @@ public protocol GitHubFetching: Sendable {
 }
 
 extension GitHubFetching {
+    /// Asks for all repositories; the store keeps the tracked ones (`GitHubResult.limited`).
+    public func fetch(includeTeamRequests: Bool, repos: [String]) async throws -> GitHubResult {
+        try await fetch(includeTeamRequests: includeTeamRequests)
+    }
+
+    public func fetchRepositories() async throws -> [RepositorySummary] {
+        throw LookupUnavailable()
+    }
+
     public func fetchPullRequests(_ refs: [PullRequestRef]) async throws -> PullRequestLookup {
         throw LookupUnavailable()
     }
@@ -158,6 +171,13 @@ public final class SnapshotStore {
         return try await github.searchPullRequests(search)
     }
 
+    /// The repositories Settings › GitHub offers to track. Throws `LookupUnavailable` while
+    /// GitHub is off.
+    public func repositories() async throws -> [RepositorySummary] {
+        guard isEnabled(.github) else { throw LookupUnavailable() }
+        return try await github.fetchRepositories()
+    }
+
     public func setPaused(_ paused: Bool) {
         isPaused = paused
     }
@@ -175,6 +195,7 @@ public final class SnapshotStore {
         let moment = now()
         lastAttempt = moment
         let includeTeam = settings.includeTeamReviewRequests
+        let trackedRepos = settings.trackedRepos
         let runGitHub = sources.contains(.github) && isEnabled(.github)
         let runJira = sources.contains(.jira) && isEnabled(.jira)
         // A switched-off Jira does not touch the Keychain; its site comes from the settings.
@@ -186,7 +207,7 @@ public final class SnapshotStore {
         let jiraSource = credentials.map(jiraSource(for:))
         let github = self.github
 
-        async let githubOutcome = fetchGitHub(github, includeTeam: includeTeam, run: runGitHub)
+        async let githubOutcome = fetchGitHub(github, includeTeam: includeTeam, repos: trackedRepos, run: runGitHub)
         async let jiraOutcome = fetchJira(jiraSource, run: runJira)
         let (githubResult, jiraResult) = await (githubOutcome, jiraOutcome)
         let results = Results(github: githubResult, jira: jiraResult, credentials: credentials, moment: moment)
@@ -389,11 +410,14 @@ public final class SnapshotStore {
     }
 }
 
+/// The PRs of the tracked repositories only (all of them when `repos` is empty).
 private func fetchGitHub(
-    _ source: any GitHubFetching, includeTeam: Bool, run: Bool
+    _ source: any GitHubFetching, includeTeam: Bool, repos: [String], run: Bool
 ) async -> Result<GitHubResult, any Error>? {
     guard run else { return nil }
-    do { return .success(try await source.fetch(includeTeamRequests: includeTeam)) } catch {
+    do {
+        return .success(try await source.fetch(includeTeamRequests: includeTeam, repos: repos).limited(to: repos))
+    } catch {
         return isCancellation(error) ? nil : .failure(error)
     }
 }

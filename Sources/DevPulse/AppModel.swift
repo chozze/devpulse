@@ -389,6 +389,29 @@ final class AppModel {
         refreshAll()
     }
 
+    // MARK: GitHub repositories
+
+    struct GitHubSetupError: LocalizedError {
+        let errorDescription: String?
+    }
+
+    /// The repositories Settings › GitHub offers to track, most recently pushed first. The demo
+    /// lists those of its snapshot and never asks GitHub.
+    func repositories() async throws -> [RepositorySummary] {
+        if demoSnapshot != nil {
+            return AppSettings.reposByFrequency(snapshot.myPullRequests + snapshot.reviewRequests).map {
+                RepositorySummary(nameWithOwner: $0, isPrivate: false, isArchived: false, pushedAt: nil)
+            }
+        }
+        do {
+            return try await store.repositories()
+        } catch is LookupUnavailable {
+            throw GitHubSetupError(errorDescription: "GitHub is turned off.")
+        } catch {
+            throw GitHubSetupError(errorDescription: SourceErrorMessage.text(for: error))
+        }
+    }
+
     // MARK: Jira setup
 
     struct JiraSetupError: LocalizedError {

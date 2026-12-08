@@ -142,6 +142,92 @@ struct GitHubTests {
         #expect(!query2.contains("team:"))
     }
 
+    private static func query(of request: URLRequest) throws -> String {
+        let body = try #require(request.httpBody)
+        return try #require((JSONSerialization.jsonObject(with: body) as? [String: Any])?["query"] as? String)
+    }
+
+    @Test("Tracked repositories narrow the searches and filter the answer")
+    func trackedRepositories() async throws {
+        let transport = FakeTransport(body: try Self.fixture())
+        let source = GitHubSource(tokens: FakeTokens(), transport: transport)
+        let result = try await source.fetch(includeTeamRequests: true, repos: ["ACME/gizmos", "bad repo"])
+        #expect(result.mine.isEmpty)
+        #expect(result.reviewRequests.map(\.number) == [201, 202])
+        let query = try Self.query(of: try #require(transport.requests.withLock { $0.first }))
+        #expect(query.contains(#"is:open is:pr author:@me archived:false repo:ACME/gizmos""#))
+        #expect(query.contains(#"is:open is:pr user-review-requested:@me repo:ACME/gizmos""#))
+        #expect(query.contains(#"is:open is:pr review-requested:@me repo:ACME/gizmos""#))
+        #expect(!query.contains("bad repo"))
+    }
+
+    @Test("A repository list too long for one search only filters the answer")
+    func manyTrackedRepositories() async throws {
+        let repos = ["acme/widgets"] + (1...20).map { "some-organisation/repository-\($0)" }
+        let transport = FakeTransport(body: try Self.fixture())
+        let source = GitHubSource(tokens: FakeTokens(), transport: transport)
+        let result = try await source.fetch(includeTeamRequests: true, repos: repos)
+        #expect(result.mine.map(\.number) == [101, 102, 103, 104, 105])
+        #expect(result.reviewRequests.isEmpty)
+        let query = try Self.query(of: try #require(transport.requests.withLock { $0.first }))
+        #expect(!query.contains("repo:"))
+        #expect(GitHubQuery.terms("is:pr", repos: []) == "is:pr")
+        #expect(GitHubQuery.terms("is:pr", repos: ["a/b", "c/d"]) == "is:pr repo:a/b repo:c/d")
+        #expect(GitHubQuery.terms("is:pr", repos: repos) == "is:pr")
+    }
+
+    private static let repositoryPage = """
+        { "data": { "viewer": {
+            "repositoriesContributedTo": { "nodes": [
+                { "nameWithOwner": "other/lib", "isPrivate": false, "isArchived": false, "pushedAt": "2026-11-01T10:00:00Z" },
+                { "nameWithOwner": "acme/store", "isPrivate": true, "isArchived": false, "pushedAt": "2026-11-20T10:00:00Z" } ] },
+            "repositories": { "pageInfo": { "hasNextPage": %@, "endCursor": "c1" }, "nodes": [
+                { "nameWithOwner": "Acme/Store", "isPrivate": true, "isArchived": false, "pushedAt": "2026-11-20T10:00:00Z" },
+                { "nameWithOwner": "acme/old", "isPrivate": false, "isArchived": true, "pushedAt": "2020-01-01T00:00:00Z" },
+                { "nameWithOwner": "acme/api", "isPrivate": true, "isArchived": false, "pushedAt": "2026-11-20T10:00:00Z" },
+                null ] } } } }
+        """
+
+    @Test("Lists the repositories to track: each once, newest push first")
+    func repositoryList() async throws {
+        let transport = FakeTransport(body: Data(String(format: Self.repositoryPage, "false").utf8))
+        let repos = try await GitHubSource(tokens: FakeTokens(), transport: transport).fetchRepositories()
+        #expect(repos.map(\.nameWithOwner) == ["acme/api", "acme/store", "other/lib", "acme/old"])
+        #expect(repos.map(\.isPrivate) == [true, true, false, false])
+        #expect(repos.map(\.isArchived) == [false, false, false, true])
+        let requests = transport.requests.withLock { $0 }
+        #expect(requests.count == 1)
+        let query = try Self.query(of: requests[0])
+        #expect(query.contains("affiliations: [OWNER, COLLABORATOR, ORGANIZATION_MEMBER]"))
+        #expect(query.contains("repositoriesContributedTo"))
+    }
+
+    @Test("Follows the repository pages up to the limit; only the first asks for contributions")
+    func repositoryPages() async throws {
+        let transport = FakeTransport(body: Data(String(format: Self.repositoryPage, "true").utf8))
+        let repos = try await GitHubSource(tokens: FakeTokens(), transport: transport).fetchRepositories()
+        #expect(repos.count == 4)
+        let requests = transport.requests.withLock { $0 }
+        #expect(requests.count == GitHubQuery.maxRepositoryPages)
+        let second = try #require(JSONSerialization.jsonObject(with: requests[1].httpBody ?? Data()) as? [String: Any])
+        #expect((second["variables"] as? [String: Any])?["after"] as? String == "c1")
+        #expect(!(second["query"] as? String ?? "").contains("repositoriesContributedTo"))
+    }
+
+    @Test("A repository list retries a 401 once and throws GraphQL errors without data")
+    func repositoryListFailures() async throws {
+        let rejected = FakeTransport(statuses: [401, 401], body: Data())
+        let tokens = FakeTokens()
+        await #expect(throws: GitHubError.unauthorized) {
+            try await GitHubSource(tokens: tokens, transport: rejected).fetchRepositories()
+        }
+        #expect(tokens.calls.withLock { $0 } == [false, true])
+        let failing = FakeTransport(body: Data(#"{"errors":[{"message":"Bad credentials"}]}"#.utf8))
+        await #expect(throws: GitHubError.graphQL(["Bad credentials"])) {
+            try await GitHubSource(tokens: FakeTokens(), transport: failing).fetchRepositories()
+        }
+    }
+
     private static let store7 = PullRequestRef(repo: "acme/store", number: 7)
     private static let api8 = PullRequestRef(repo: "acme/api", number: 8)
     private static let gone9 = PullRequestRef(repo: "acme/gone", number: 9)

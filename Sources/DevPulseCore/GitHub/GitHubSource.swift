@@ -13,6 +13,34 @@ public struct GitHubResult: Sendable, Equatable {
         self.reviewRequests = reviewRequests
         self.warnings = warnings
     }
+
+    /// Only the PRs of these repositories (`owner/name`, any case); all of them when empty.
+    public func limited(to repos: [String]) -> GitHubResult {
+        guard !repos.isEmpty else { return self }
+        let wanted = Set(repos.map { $0.lowercased() })
+        var result = self
+        result.mine = mine.filter { wanted.contains($0.repo.lowercased()) }
+        result.reviewRequests = reviewRequests.filter { wanted.contains($0.repo.lowercased()) }
+        return result
+    }
+}
+
+/// A repository Settings offers to track.
+public struct RepositorySummary: Sendable, Equatable, Identifiable {
+    /// `owner/name`.
+    public var nameWithOwner: String
+    public var isPrivate: Bool
+    public var isArchived: Bool
+    public var pushedAt: Date?
+
+    public var id: String { nameWithOwner }
+
+    public init(nameWithOwner: String, isPrivate: Bool, isArchived: Bool, pushedAt: Date?) {
+        self.nameWithOwner = nameWithOwner
+        self.isPrivate = isPrivate
+        self.isArchived = isArchived
+        self.pushedAt = pushedAt
+    }
 }
 
 /// Fetches the user's open PRs and review requests with one GraphQL request.
@@ -26,18 +54,87 @@ public final class GitHubSource: Sendable {
     }
 
     public func fetch(includeTeamRequests: Bool) async throws -> GitHubResult {
-        let body = try GitHubQuery.body(includeTeamRequests: includeTeamRequests)
+        try await fetch(includeTeamRequests: includeTeamRequests, repos: [])
+    }
+
+    /// The same for these repositories (`owner/name`) only; empty means all of them. The
+    /// searches name the repositories when they fit (GitHub then returns up to 50 PRs of
+    /// theirs); a longer list filters the answer, which holds up to 50 PRs of any repository.
+    public func fetch(includeTeamRequests: Bool, repos: [String]) async throws -> GitHubResult {
+        let repos = repos.filter(AppSettings.isRepo)
+        let data = try await send(GitHubQuery.body(includeTeamRequests: includeTeamRequests, repos: repos))
+        return try Self.map(data, includeTeamRequests: includeTeamRequests).limited(to: repos)
+    }
+
+    /// The repositories Settings offers to track, each once, most recently pushed first: one
+    /// GraphQL request per page of 100, at most `GitHubQuery.maxRepositoryPages`.
+    public func fetchRepositories() async throws -> [RepositorySummary] {
+        struct Answer: Decodable {
+            struct Node: Decodable {
+                var nameWithOwner: String
+                var isPrivate: Bool?
+                var isArchived: Bool?
+                var pushedAt: String?
+            }
+            struct PageInfo: Decodable {
+                var hasNextPage: Bool
+                var endCursor: String?
+            }
+            struct Page: Decodable {
+                var pageInfo: PageInfo?
+                var nodes: [Node?]
+            }
+            struct List: Decodable { var nodes: [Node?] }
+            struct Viewer: Decodable {
+                var repositories: Page
+                var repositoriesContributedTo: List?
+            }
+            struct Payload: Decodable { var viewer: Viewer }
+            struct GraphQLError: Decodable { var message: String }
+            var data: Payload?
+            var errors: [GraphQLError]?
+        }
+        var found: [RepositorySummary] = []
+        var seen = Set<String>()
+        var cursor: String?
+        for _ in 0..<GitHubQuery.maxRepositoryPages {
+            let data = try await send(GitHubQuery.repositoriesBody(after: cursor))
+            let answer: Answer
+            do {
+                answer = try JSONDecoder().decode(Answer.self, from: data)
+            } catch {
+                throw GitHubError.decoding(String(describing: error))
+            }
+            guard let viewer = answer.data?.viewer else {
+                throw GitHubError.graphQL((answer.errors ?? []).map(\.message))
+            }
+            let nodes = (viewer.repositoriesContributedTo?.nodes ?? []) + viewer.repositories.nodes
+            for case let node? in nodes where seen.insert(node.nameWithOwner.lowercased()).inserted {
+                found.append(RepositorySummary(
+                    nameWithOwner: node.nameWithOwner, isPrivate: node.isPrivate ?? false,
+                    isArchived: node.isArchived ?? false, pushedAt: node.pushedAt.flatMap { try? GitHubDate.parse($0) }))
+            }
+            guard viewer.repositories.pageInfo?.hasNextPage == true, let next = viewer.repositories.pageInfo?.endCursor
+            else { break }
+            cursor = next
+        }
+        return found.sorted {
+            ($0.pushedAt ?? .distantPast, $1.nameWithOwner.lowercased()) > ($1.pushedAt ?? .distantPast, $0.nameWithOwner.lowercased())
+        }
+    }
+
+    /// Posts a GraphQL body, once more with a fresh token after a 401; the body of a 2xx answer.
+    private func send(_ body: Data) async throws -> Data {
         var response = try await post(body, token: tokens.token(forceRefresh: false))
         if response.1.statusCode == 401 {
             response = try await post(body, token: tokens.token(forceRefresh: true))
         }
         let (data, http) = response
         switch http.statusCode {
-        case 200..<300: break
+        case 200..<300: return data
         case 401: throw GitHubError.unauthorized
         default: throw GitHubError.http(http.statusCode)
         }
-        return try Self.map(data, includeTeamRequests: includeTeamRequests)
     }
 
     /// PRs by repository and number, for the launcher's rows of PRs not in my lists: one
