@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevPulse</title>
+<style>
+  :root {
+    --surface: #FFFFFF; --chrome: #F4F6F8; --primary: #18222D; --secondary: #556372;
+    --divider: #DEE4EA; --interaction: #087F72; --selection: #E1F2EE;
+    --jira: #2459C4; --pr: #7045B5; --review: #A83479; --claude: #087B87;
+    --success: #237145; --attention: #855600; --failure: #B3343A; --activity: #2459C4;
+    --attention-wash: #FFF4E0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface: #1B232D; --chrome: #242E3A; --primary: #EDF2F7; --secondary: #A8B6C6;
+      --divider: #394656; --interaction: #79D3C3; --selection: #203E3C;
+      --jira: #82ABFF; --pr: #C0A0FF; --review: #F19ACD; --claude: #70CCD6;
+      --success: #78D6A0; --attention: #EFC478; --failure: #FF9F9C; --activity: #91B6FF;
+      --attention-wash: #3A3020;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--surface); color: var(--primary);
+    font: 13px/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none;
+    overflow: hidden; }
+  #app { display: flex; flex-direction: column; max-height: 100vh; border: 1px solid var(--divider); }
+  header { display: flex; align-items: center; gap: 4px; height: 48px; padding: 0 12px 0 16px; flex: none; }
+  body.pinned header { cursor: move; }
+  .icon-button.active { color: var(--interaction); }
+  #close { display: none; }
+  body.pinned #close { display: grid; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; color: var(--primary); }
+  .brand svg { color: var(--interaction); }
+  .spacer { flex: 1; }
+  .icon-button { width: 30px; height: 30px; border: 0; background: transparent; color: var(--secondary);
+    border-radius: 6px; display: grid; place-items: center; cursor: pointer; }
+  .icon-button:hover { background: var(--selection); color: var(--primary); }
+  .icon-button:disabled { opacity: .5; cursor: default; }
+  .spin { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  main { overflow-y: auto; flex: 1 1 auto; min-height: 0; }
+  main::-webkit-scrollbar { width: 10px; }
+  main::-webkit-scrollbar-thumb { background: var(--divider); border-radius: 5px; border: 2px solid var(--surface); }
+  .section-head { display: flex; align-items: baseline; gap: 8px; padding: 6px 16px; min-height: 30px;
+    background: var(--chrome); border-top: 1px solid var(--divider); border-bottom: 1px solid var(--divider); }
+  .section-head h2 { margin: 0; font-size: 13.5px; font-weight: 600; }
+  .count { font-size: 12px; font-weight: 500; color: var(--secondary); font-variant-numeric: tabular-nums; }
+  .status { margin-left: auto; font-size: 11px; color: var(--secondary); text-align: right; }
+  .status.error { color: var(--failure); }
+  .rows { padding: 2px 0; }
+  .row { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 4px 16px 4px 8px;
+    cursor: pointer; position: relative; }
+  .row:hover, .row:focus-visible { background: var(--selection); outline: none; }
+  .row.attention { background: var(--attention-wash); }
+  .row.attention:hover { background: var(--selection); }
+  .row.attention::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--attention); }
+  .kind-icon { width: 24px; flex: none; display: grid; place-items: center; }
+  .text { min-width: 0; flex: 1; }
+  .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; }
+  .meta { display: flex; gap: 8px; font-size: 11.5px; color: var(--secondary); white-space: nowrap; overflow: hidden; }
+  .meta .kind { font-weight: 600; }
+  .meta span { overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .badges { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
+  .badge { display: flex; align-items: center; gap: 4px; font-size: 11.5px; white-space: nowrap; }
+  .placeholder { padding: 10px 16px; font-size: 12px; color: var(--secondary); }
+  .hide-btn { visibility: hidden; border: 0; background: transparent; color: var(--secondary); width: 22px; height: 22px;
+    border-radius: 5px; cursor: pointer; display: grid; place-items: center; flex: none; margin-right: -8px; }
+  .row:hover .hide-btn { visibility: visible; }
+  .hide-btn:hover { background: var(--divider); color: var(--primary); }
+  .hidden-note { padding: 6px 16px 8px; font-size: 12px; color: var(--secondary); }
+  .hidden-note a { color: var(--interaction); cursor: pointer; }
+  .branch { display: flex; align-items: center; gap: 6px; font-size: 11.5px; margin-top: 3px; min-height: 20px; }
+  .branch .state { display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini-btn { font: inherit; font-size: 11.5px; font-weight: 600; padding: 1px 9px; border-radius: 4px; cursor: pointer;
+    border: 1px solid var(--interaction); background: transparent; color: var(--interaction); white-space: nowrap; }
+  .mini-btn:hover { background: var(--selection); }
+  .mini-btn.confirm { background: var(--interaction); color: var(--surface); }
+  .mini-btn:disabled { opacity: .6; cursor: default; }
+  .branch .note { color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .branch .note.error { color: var(--failure); white-space: normal; }
+  .placeholder a { color: var(--interaction); cursor: pointer; text-decoration: none; }
+  .placeholder a:hover { text-decoration: underline; }
+  footer { display: flex; align-items: center; height: 40px; padding: 0 16px; background: var(--chrome);
+    border-top: 1px solid var(--divider); flex: none; }
+  footer button { border: 0; background: transparent; color: var(--primary); font: inherit; padding: 4px 8px;
+    margin: 0 -8px; border-radius: 5px; cursor: pointer; }
+  footer button:hover { background: var(--selection); }
+  .c-jira { color: var(--jira); } .c-pr { color: var(--pr); } .c-review { color: var(--review); } .c-claude { color: var(--claude); }
+  .t-success { color: var(--success); } .t-attention { color: var(--attention); } .t-failure { color: var(--failure); }
+  .t-activity { color: var(--activity); } .t-review { color: var(--review); } .t-secondary { color: var(--secondary); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/>
+        <path d="M12 12 L18.5 5.5"/><circle cx="18.5" cy="5.5" r="2" fill="currentColor" stroke="none"/>
+      </svg>
+      DevPulse
+    </div>
+    <div class="spacer"></div>
+    <button class="icon-button" id="refresh" title="Refresh now">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>
+      </svg>
+    </button>
+    <button class="icon-button" id="pin" title="Keep open until closed">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z"/><path d="M12 14v6"/>
+      </svg>
+    </button>
+    <button class="icon-button" id="close" title="Close (Esc)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <path d="M6 6l12 12M18 6L6 18"/>
+      </svg>
+    </button>
+  </header>
+  <main id="sections"></main>
+  <footer>
+    <button id="settings">Settings…</button>
+    <div class="spacer"></div>
+    <button id="quit">Quit DevPulse</button>
+  </footer>
+</div>
+<script>
+(() => {
+  const post = (msg) => window.ipc.postMessage(JSON.stringify(msg));
+  let snapshot = null;
+  let refreshing = false;
+  let pinned = false;
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  const glyphs = {
+    check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    cross: '<path d="M7 7l10 10M17 7L7 17"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    diamond: '<path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z" fill="currentColor" stroke="none"/>',
+    exclamation: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.5"/><circle cx="12" cy="16.3" r=".6" fill="currentColor"/>',
+    halfCircle: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/>',
+    openCircle: '<circle cx="12" cy="12" r="8"/>',
+    checkCircle: '<circle cx="12" cy="12" r="8.5" fill="currentColor" stroke="none"/><path d="M8 12.3l2.7 2.7L16 9.5" stroke="var(--surface)"/>',
+  };
+  const svg = (inner, size = 12, width = 2.2) =>
+    `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+
+  const kindIcons = {
+    ticket: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6M9 13h6M9 17h3"/>',
+    pr: '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M18 15.5V9a3 3 0 0 0-3-3h-4"/><path d="M13 3.5L10.5 6 13 8.5"/>',
+    review: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+    claude: '<path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/>',
+  };
+  const kindIcon = (kind, cls) => `<div class="kind-icon ${cls}">${svg(kindIcons[kind], 18, 1.9)}</div>`;
+
+  const badge = (b) => `<div class="badge t-${b.tone}"${b.tip ? ` title="${esc(b.tip)}"` : ""}>${svg(glyphs[b.glyph], 12)}<span>${esc(b.text)}</span></div>`;
+  const badges = (list) => `<div class="badges">${list.map(badge).join("")}</div>`;
+
+  const ciBadge = (s) => ({
+    success: { text: "CI passing", glyph: "check", tone: "success" },
+    failure: { text: "CI failing", glyph: "cross", tone: "failure" },
+    error: { text: "CI failing", glyph: "cross", tone: "failure" },
+    pending: { text: "CI pending", glyph: "clock", tone: "attention" },
+  }[s]);
+  /// How long since `iso`: "12 min", "5 h", "3 d".
+  const span = (iso, now) => {
+    const s = Math.max(0, (now - new Date(iso).getTime()) / 1000);
+    if (s < 3600) return `${Math.max(1, Math.floor(s / 60))} min`;
+    if (s < 86400) return `${Math.floor(s / 3600)} h`;
+    return `${Math.floor(s / 86400)} d`;
+  };
+  const when = (iso) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const reviewBadge = (pr, now) => {
+    if (pr.reviewDecision === "changesRequested") {
+      // The author pushed fixes and asked everyone who requested changes to look again.
+      if (pr.reviewRerequested) {
+        const at = pr.reviewRerequestedAt;
+        return { text: `Re-review requested${at ? ` · ${span(at, now)}` : ""}`, glyph: "clock", tone: "attention",
+          tip: `Changes were requested${pr.changesRequestedAt ? ` on ${when(pr.changesRequestedAt)}` : ""}; review asked again${at ? ` on ${when(at)}` : ""}. Waiting for the reviewer.` };
+      }
+      const at = pr.changesRequestedAt;
+      return { text: `Changes requested${at ? ` · ${span(at, now)}` : ""}`, glyph: "exclamation", tone: "failure",
+        tip: at ? `Changes requested on ${when(at)}` : "" };
+    }
+    return {
+      approved: { text: "Approved", glyph: "check", tone: "success" },
+      reviewRequired: { text: "Review required", glyph: "diamond", tone: "attention" },
+    }[pr.reviewDecision];
+  };
+  const ticketBadge = (status, category) => {
+    if (category === "done") return { text: status || "Done", glyph: "checkCircle", tone: "success" };
+    if (category === "inProgress" && /review/i.test(status)) return { text: status, glyph: "diamond", tone: "review" };
+    if (category === "inProgress") return { text: status || "In Progress", glyph: "halfCircle", tone: "activity" };
+    return { text: status || "To Do", glyph: "openCircle", tone: "secondary" };
+  };
+  const sessionBadge = (s, now) => {
+    const badge = {
+      busy: { text: "Working", glyph: "halfCircle", tone: "activity" },
+      waiting: { text: "Waiting for input", glyph: "diamond", tone: "attention" },
+      idle: { text: "Idle", glyph: "openCircle", tone: "secondary" },
+    }[s.status] || { text: "Unknown", glyph: "openCircle", tone: "secondary" };
+    // How long it has been idle or waiting.
+    if ((s.status === "idle" || s.status === "waiting") && s.updatedAt && new Date(s.updatedAt).getTime() > 0) {
+      badge.text += ` · ${span(s.updatedAt, now)}`;
+    }
+    return badge;
+  };
+
+  const age = (iso, now) => {
+    const s = Math.max(0, (now - new Date(iso).getTime()) / 1000);
+    if (s < 60) return "just now";
+    if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+    return `${Math.floor(s / 86400)} d ago`;
+  };
+  const statusText = (st, now) => {
+    const a = st.lastSuccess ? age(st.lastSuccess, now) : null;
+    switch (st.state) {
+      case "ok": return [st.message, a].filter(Boolean).join(" · ") || "OK";
+      case "error": return a ? `${st.message || "Error"} · data from ${a}` : (st.message || "Error");
+      case "fetching": return "Loading…";
+      case "disabled": return "Off";
+      default: return "Not configured";
+    }
+  };
+  const placeholder = (st, empty) => {
+    switch (st.state) {
+      case "unconfigured": return `<div class="placeholder"><a data-action="settings">Set up in Settings…</a></div>`;
+      case "disabled": return `<div class="placeholder">Turned off in Settings</div>`;
+      case "fetching": return `<div class="placeholder">Loading…</div>`;
+      case "error": if (!st.lastSuccess) return `<div class="placeholder">Could not load</div>`;
+      default: return `<div class="placeholder">${esc(empty)}</div>`;
+    }
+  };
+
+  const section = (title, items, st, now, empty, showStatus = true) => {
+    const head = `<div class="section-head"><h2>${esc(title)}</h2>${items.length ? `<span class="count">${items.length}</span>` : ""}
+      ${showStatus ? `<span class="status ${st.state === "error" ? "error" : ""}">${esc(statusText(st, now))}</span>` : ""}</div>`;
+    return head + (items.length ? `<div class="rows">${items.join("")}</div>` : placeholder(st, empty));
+  };
+
+  const row = ({ attrs, icon, name, kindLabel, kindClass, ids, right, tip, attention, extra = "" }) =>
+    `<div class="row${attention ? " attention" : ""}" tabindex="0" ${attrs} title="${esc(tip)}">${icon}
+      <div class="text"><div class="name">${esc(name)}</div>
+      <div class="meta"><span class="kind ${kindClass}">${esc(kindLabel)}</span>${ids.map((i) => `<span>${esc(i)}</span>`).join("")}</div>${extra}</div>
+      ${right}</div>`;
+
+  // Rebase / merge state per PR id: { action, phase: "confirm" | "running" | "done" | "error", error, headOid }.
+  const actions = new Map();
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const isApproved = (pr) => pr.reviewDecision === "approved" || (pr.reviewDecision === "none" && pr.approvals > 0);
+
+  const actionButton = (pr, action) => {
+    const st = actions.get(pr.id);
+    const label = action === "rebase" ? "Rebase" : "Rebase & merge";
+    if (st && st.action === action && st.phase === "running") {
+      return `<button class="mini-btn" disabled>${action === "rebase" ? "Rebasing…" : "Merging…"}</button>`;
+    }
+    if (st && st.action === action && st.phase === "confirm") {
+      return `<button class="mini-btn confirm" data-pr-action="${action}" data-pr="${esc(pr.id)}">Confirm merge</button>`;
+    }
+    return `<button class="mini-btn" data-pr-action="${action}" data-pr="${esc(pr.id)}" title="${action === "rebase"
+      ? `Rebase ${esc(pr.headBranch)} on the latest ${esc(pr.baseBranch)} on GitHub`
+      : `Merge with “Rebase and merge” into ${esc(pr.baseBranch)}`}">${label}</button>`;
+  };
+
+  /// Whether the branch contains the latest base, with Rebase or Rebase & merge for my own PRs.
+  const branchLine = (pr, mine) => {
+    const base = pr.baseBranch || "main";
+    const st = actions.get(pr.id);
+    let state = "", button = "", note = "";
+    const line = (tone, glyph, text) => `<span class="state t-${tone}">${svg(glyphs[glyph], 12)}<span>${esc(text)}</span></span>`;
+    if (pr.mergeable === "CONFLICTING") {
+      state = line("failure", "exclamation", `Conflicts with ${base} — resolve them locally`);
+    } else if (pr.behindBy == null) {
+      if (!st) return "";
+    } else if (pr.behindBy > 0) {
+      state = line("attention", "clock", `${plural(pr.behindBy, "commit")} behind ${base}`);
+      if (mine) button = actionButton(pr, "rebase");
+    } else {
+      state = line("success", "check", `Up to date with ${base}`);
+      if (mine && isApproved(pr) && !pr.isDraft && pr.rebaseMergeAllowed) button = actionButton(pr, "merge");
+    }
+    if (st) {
+      if (st.phase === "error") {
+        const conflict = /conflict/i.test(st.error || "");
+        note = `<span class="note error">${esc(conflict
+          ? `There are conflicts with ${base} — resolve them locally`
+          : `${st.action === "rebase" ? "Rebase" : "Merge"} failed: ${st.error}`)}</span>`;
+      } else if (st.phase === "done") {
+        note = `<span class="note">${st.action === "rebase" ? "Rebase started on GitHub…" : "Merged"}</span>`;
+      } else if (st.phase === "confirm" && pr.checks !== "success") {
+        note = `<span class="note t-attention">${pr.checks === "none" ? "No CI results" : `CI ${pr.checks === "pending" ? "is still running" : "is failing"}`}</span>`;
+      }
+    }
+    return `<div class="branch">${state}${button}${note}</div>`;
+  };
+
+  const prRow = (pr, now, review) => {
+    const kind = review ? "review" : "pr";
+    const repoName = pr.repo.split("/").pop();
+    const lines = [`${pr.repo} #${pr.number} — ${pr.title}`];
+    if (pr.commentCount > 0) lines.push(`${pr.commentCount} comment${pr.commentCount === 1 ? "" : "s"}${pr.lastCommentAt ? `, last ${age(pr.lastCommentAt, now)}` : ""}`);
+    if (review) lines.push(pr.requestedDirectly ? "Requested from you" : "Requested from your team");
+    return row({
+      attrs: `data-url="${esc(pr.url)}"`, icon: kindIcon(kind, `c-${kind}`), name: pr.title,
+      kindLabel: review ? (pr.requestedDirectly ? "Review" : "Team review") : "PR", kindClass: `c-${kind}`,
+      ids: [`${repoName} #${pr.number}`, pr.jiraKey].filter(Boolean),
+      right: badges([ciBadge(pr.checks), reviewBadge(pr, now)].filter(Boolean)), tip: lines.join("\n"),
+      extra: branchLine(pr, !review),
+    });
+  };
+  const ticketRow = (t) => row({
+    attrs: `data-url="${esc(t.url)}"`, icon: kindIcon("ticket", "c-jira"), name: t.summary, kindLabel: "Jira", kindClass: "c-jira",
+    ids: [t.key], right: badges([ticketBadge(t.status, t.statusCategory)]), tip: `${t.key} — ${t.summary}`,
+  });
+  const origins = { vscode: "VS Code", cli: "Terminal" };
+  // Sessions hidden with ×, by session id, with the status they had: one shows again once its
+  // status changes (it works or waits again) and is forgotten when it ends.
+  const hiddenSessions = new Map();
+  const sessionKey = (s) => s.sessionId || String(s.pid);
+  const isHidden = (s) => hiddenSessions.get(sessionKey(s)) === s.status;
+
+  const sessionRow = (s, now) => {
+    const waiting = s.status === "waiting" && s.waitingFor ? s.waitingFor[0].toUpperCase() + s.waitingFor.slice(1) : null;
+    const origin = origins[s.origin] || s.origin;
+    const ids = [origin, s.jiraKey, waiting].filter(Boolean);
+    if (!s.jiraKey && !waiting) ids.push(s.displayCwd);
+    const folder = (s.cwd || "").split("/").filter(Boolean).pop() || "";
+    const tip = [s.title ? `${s.title} (${s.name})` : s.name, `${origin} · ${s.cwd}`,
+      s.startedAt ? `Started ${when(s.startedAt)}` : "", `PID ${s.pid}`].filter(Boolean).join("\n");
+    const hide = `<button class="hide-btn" data-hide-session="${esc(sessionKey(s))}" title="Hide until it works or waits again">${svg('<path d="M7 7l10 10M17 7L7 17"/>', 12)}</button>`;
+    return row({
+      attrs: `data-session="${s.pid}" data-origin="${esc(s.origin)}" data-folder="${esc(folder)}"`,
+      icon: kindIcon("claude", "c-claude"), name: s.title || s.name, kindLabel: "Claude", kindClass: "c-claude",
+      ids, right: badges([sessionBadge(s, now)]) + hide, tip, attention: s.status === "waiting",
+    });
+  };
+
+  const sessionsSection = (s, now) => {
+    const live = new Set(s.sessions.map(sessionKey));
+    for (const key of [...hiddenSessions.keys()]) if (!live.has(key)) hiddenSessions.delete(key);
+    for (const session of s.sessions) {
+      const key = sessionKey(session);
+      if (hiddenSessions.has(key) && !isHidden(session)) hiddenSessions.delete(key);
+    }
+    const shown = s.sessions.filter((x) => !isHidden(x));
+    const hiddenCount = s.sessions.length - shown.length;
+    let html = section("Claude Code", shown.map((x) => sessionRow(x, now)), s.sources.claude, now,
+      hiddenCount ? "All sessions are hidden" : "No running sessions");
+    if (hiddenCount) {
+      html += `<div class="hidden-note">${hiddenCount} hidden · <a data-action="unhide">Show</a></div>`;
+    }
+    return html;
+  };
+
+  function render() {
+    if (!snapshot) return;
+    const now = Date.now();
+    const s = snapshot;
+    let html = "";
+    html += section("My pull requests", s.myPullRequests.map((p) => prRow(p, now, false)), s.sources.github, now, "No open pull requests");
+    html += section("Review requests", s.reviewRequests.map((p) => prRow(p, now, true)), s.sources.github, now, "No review requests", false);
+    html += section("Jira", s.tickets.map(ticketRow), s.sources.jira, now, "No open tickets");
+    const statuses = s.createdTicketStatuses || [];
+    if (statuses.length) {
+      const failed = s.createdTicketsError ? { state: "error", message: s.createdTicketsError, lastSuccess: null } : null;
+      const list = statuses.length > 1 ? statuses.slice(0, -1).join(", ") + " or " + statuses[statuses.length - 1] : statuses[0];
+      html += section(`Created by me · ${statuses.join(", ")}`, s.createdTickets.map(ticketRow), failed || s.sources.jira, now,
+        `None of your tickets is in ${list}`, !!failed);
+    }
+    html += sessionsSection(s, now);
+    document.getElementById("sections").innerHTML = html;
+    reportHeight();
+  }
+
+  function reportHeight() {
+    const main = document.getElementById("sections");
+    const chrome = document.querySelector("header").offsetHeight + document.querySelector("footer").offsetHeight + 2;
+    post({ cmd: "height", value: Math.ceil(main.scrollHeight + chrome) });
+  }
+
+  function setRefreshing(value) {
+    refreshing = value;
+    const button = document.getElementById("refresh");
+    button.disabled = value;
+    button.querySelector("svg").classList.toggle("spin", value);
+  }
+
+  window.devpulse = {
+    update(next) {
+      snapshot = next;
+      // Forget finished actions once GitHub shows their effect (new head, or the PR is gone).
+      const prs = new Map([...next.myPullRequests, ...next.reviewRequests].map((p) => [p.id, p]));
+      for (const [id, st] of actions) {
+        const pr = prs.get(id);
+        if (!pr || (st.phase !== "running" && st.phase !== "confirm" && pr.headOid !== st.headOid)) actions.delete(id);
+      }
+      render();
+    },
+    actionDone({ id, action, ok, error }) {
+      const st = actions.get(id);
+      if (!st) return;
+      Object.assign(st, ok ? { phase: "done" } : { phase: "error", error });
+      render();
+    },
+    refreshing: setRefreshing,
+    setPinned(value) {
+      pinned = value;
+      document.body.classList.toggle("pinned", value);
+      const pin = document.getElementById("pin");
+      pin.classList.toggle("active", value);
+      pin.title = value ? "Pinned: stays open until closed — click to close it when I click elsewhere" : "Keep open until closed";
+    },
+    shown() { render(); },
+  };
+
+  document.addEventListener("click", (e) => {
+    const hide = e.target.closest("[data-hide-session]");
+    if (hide) {
+      e.stopPropagation();
+      const session = snapshot.sessions.find((x) => sessionKey(x) === hide.dataset.hideSession);
+      if (session) hiddenSessions.set(sessionKey(session), session.status);
+      render();
+      return;
+    }
+    const button = e.target.closest("[data-pr-action]");
+    if (button) {
+      e.stopPropagation();
+      const id = button.dataset.pr, action = button.dataset.prAction;
+      const pr = [...snapshot.myPullRequests, ...snapshot.reviewRequests].find((p) => p.id === id);
+      if (!pr) return;
+      const st = actions.get(id);
+      if (action === "merge" && !(st && st.action === "merge" && st.phase === "confirm")) {
+        actions.set(id, { action, phase: "confirm", headOid: pr.headOid });
+        setTimeout(() => { const now = actions.get(id); if (now && now.phase === "confirm") { actions.delete(id); render(); } }, 5000);
+      } else {
+        actions.set(id, { action, phase: "running", headOid: pr.headOid });
+        post({ cmd: "prAction", action, id, headOid: pr.headOid });
+      }
+      render();
+      return;
+    }
+    const target = e.target.closest("[data-url],[data-session],[data-action]");
+    if (!target) return;
+    if (target.dataset.url) post({ cmd: "open", url: target.dataset.url });
+    else if (target.dataset.session) post({ cmd: "session", pid: Number(target.dataset.session), origin: target.dataset.origin, folder: target.dataset.folder });
+    else if (target.dataset.action === "unhide") { hiddenSessions.clear(); render(); }
+    else if (target.dataset.action === "settings") post({ cmd: "settings" });
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") post({ cmd: "hide" });
+    if (e.key === "Enter" && document.activeElement?.classList.contains("row")) document.activeElement.click();
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const rows = [...document.querySelectorAll(".row")];
+      if (!rows.length) return;
+      const i = rows.indexOf(document.activeElement);
+      const next = e.key === "ArrowDown" ? rows[Math.min(rows.length - 1, i + 1)] : rows[Math.max(0, i - 1)];
+      next.focus(); next.scrollIntoView({ block: "nearest" }); e.preventDefault();
+    }
+    if (e.key === "F5" || (e.ctrlKey && e.key.toLowerCase() === "r")) { post({ cmd: "refresh" }); e.preventDefault(); }
+  });
+  document.addEventListener("contextmenu", (e) => e.preventDefault());
+  document.getElementById("refresh").addEventListener("click", () => post({ cmd: "refresh" }));
+  document.getElementById("pin").addEventListener("click", () => post({ cmd: "pin", value: !pinned }));
+  document.getElementById("close").addEventListener("click", () => post({ cmd: "hide" }));
+  // A pinned window moves by its title bar.
+  document.querySelector("header").addEventListener("mousedown", (e) => {
+    if (pinned && e.button === 0 && !e.target.closest("button")) { post({ cmd: "drag" }); e.preventDefault(); }
+  });
+  document.getElementById("settings").addEventListener("click", () => post({ cmd: "settings" }));
+  document.getElementById("quit").addEventListener("click", () => post({ cmd: "quit" }));
+  setInterval(render, 60000);
+  post({ cmd: "ready" });
+})();
+</script>
+</body>
+</html>

@@ -13,6 +13,12 @@ for you, and `⌥Space` opens a quick launcher for `gh …` and `jira …`.
 - Manual: https://jiripisa.github.io/devpulse/manual.html (Czech:
   https://jiripisa.github.io/devpulse/cs/manual.html)
 
+## Windows
+
+A Windows port lives in [`windows/`](windows/): the same lists in the system tray, written in
+Rust (WebView2 UI), with Claude Code sessions read from WSL. See
+[windows/README.md](windows/README.md).
+
 ## Install
 
 1. Download the DMG from the [website](https://jiripisa.github.io/devpulse/#get) or

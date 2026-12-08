@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DevPulse Settings</title>
+<style>
+  :root { --surface: #FFFFFF; --chrome: #F4F6F8; --primary: #18222D; --secondary: #556372; --divider: #DEE4EA;
+    --interaction: #087F72; --selection: #E1F2EE; --failure: #B3343A; --success: #237145; --field: #FFFFFF; }
+  @media (prefers-color-scheme: dark) {
+    :root { --surface: #1B232D; --chrome: #242E3A; --primary: #EDF2F7; --secondary: #A8B6C6; --divider: #394656;
+      --interaction: #79D3C3; --selection: #203E3C; --failure: #FF9F9C; --success: #78D6A0; --field: #141B23; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--chrome); color: var(--primary);
+    font: 13px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  body { display: flex; height: 100vh; }
+  nav { width: 170px; flex: none; padding: 16px 8px; display: flex; flex-direction: column; gap: 2px; }
+  nav button { text-align: left; border: 0; background: transparent; color: var(--primary); font: inherit;
+    padding: 8px 12px; border-radius: 6px; cursor: pointer; }
+  nav button:hover { background: var(--selection); }
+  nav button.active { background: var(--selection); font-weight: 600; color: var(--interaction); }
+  .content { flex: 1; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--divider); min-width: 0; }
+  .pane { display: none; padding: 20px 24px; overflow-y: auto; flex: 1; }
+  .pane.active { display: block; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 16px; }
+  h3 { font-size: 13px; font-weight: 600; margin: 20px 0 8px; }
+  label.field { display: block; margin: 0 0 12px; }
+  label.field > span { display: block; font-weight: 500; margin-bottom: 4px; }
+  input[type=text], input[type=password], input[type=email], input[type=number] { width: 100%; padding: 7px 9px;
+    border: 1px solid var(--divider); border-radius: 6px; background: var(--field); color: var(--primary); font: inherit; }
+  input:focus { outline: 2px solid var(--interaction); outline-offset: -1px; }
+  .check { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 10px; cursor: pointer; }
+  .check input { margin-top: 3px; accent-color: var(--interaction); }
+  .hint { color: var(--secondary); font-size: 12px; margin-top: 3px; }
+  .indent { margin-left: 24px; }
+  footer { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--divider); background: var(--chrome); }
+  footer .msg { flex: 1; color: var(--success); }
+  footer .msg.error { color: var(--failure); }
+  .btn { border: 1px solid var(--divider); background: var(--surface); color: var(--primary); font: inherit;
+    padding: 6px 16px; border-radius: 6px; cursor: pointer; }
+  .btn.primary { background: var(--interaction); border-color: var(--interaction); color: var(--surface); font-weight: 600; }
+  .btn:hover { filter: brightness(1.05); }
+  a { color: var(--interaction); }
+  .row2 { display: flex; gap: 8px; align-items: center; }
+  .row2 input { flex: 1; }
+  .radio { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; cursor: pointer; }
+  .radio input { accent-color: var(--interaction); margin: 0; }
+  #repoPicker { margin: 4px 0 0 24px; }
+  #repoPicker.disabled { opacity: .45; pointer-events: none; }
+  .picker-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .picker-bar input[type=text] { flex: 1; }
+  .repo-list { border: 1px solid var(--divider); border-radius: 6px; height: 260px; overflow-y: auto; background: var(--field); }
+  .repo { display: flex; align-items: center; gap: 8px; padding: 5px 10px; cursor: pointer; }
+  .repo:hover { background: var(--selection); }
+  .repo input { accent-color: var(--interaction); margin: 0; }
+  .repo .repo-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .repo .owner { color: var(--secondary); }
+  .tag { font-size: 11px; color: var(--secondary); border: 1px solid var(--divider); border-radius: 4px; padding: 0 5px; }
+  .repo-empty { padding: 12px; color: var(--secondary); }
+  .picker-foot { display: flex; justify-content: space-between; margin-top: 6px; color: var(--secondary); font-size: 12px; }
+  .link-button { border: 0; background: none; color: var(--interaction); font: inherit; font-size: 12px; cursor: pointer; padding: 0; }
+  .link-button:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<nav>
+  <button data-pane="general" class="active">General</button>
+  <button data-pane="github">GitHub</button>
+  <button data-pane="jira">Jira</button>
+  <button data-pane="claude">Claude Code</button>
+  <button data-pane="notifications">Notifications</button>
+</nav>
+<div class="content">
+  <section class="pane active" id="general">
+    <h1>General</h1>
+    <label class="field"><span>Refresh every (minutes)</span>
+      <input type="number" id="refreshMinutes" min="1" max="30" step="1" style="width:120px">
+      <div class="hint">GitHub and Jira are fetched on this interval; Claude Code sessions every few seconds.</div></label>
+    <label class="check"><input type="checkbox" id="launchAtLogin"><span>Start DevPulse when I sign in to Windows</span></label>
+    <label class="check"><input type="checkbox" id="hotkeyEnabled"><span>Open DevPulse with <b>Ctrl+Alt+D</b></span></label>
+    <label class="check"><input type="checkbox" id="keepOpen"><span>Keep the DevPulse window open until I close it
+      <div class="hint">It stays on top of other windows and can be moved by its title. Close it with × or Esc and it goes back to the tray. The pin in the window switches this too.</div></span></label>
+    <h3>Sources</h3>
+    <label class="check"><input type="checkbox" data-source="github"><span>GitHub pull requests and review requests</span></label>
+    <label class="check"><input type="checkbox" data-source="jira"><span>Jira tickets</span></label>
+    <label class="check"><input type="checkbox" data-source="claude"><span>Claude Code sessions</span></label>
+  </section>
+
+  <section class="pane" id="github">
+    <h1>GitHub</h1>
+    <p class="hint" style="font-size:13px">DevPulse signs in with your GitHub CLI login: <code>gh</code> on Windows, or in WSL.
+      Run <code>gh auth login</code> in either one. Alternatively paste a personal access token (scopes <code>repo</code>, <code>read:org</code>).</p>
+    <label class="field"><span>Personal access token (optional)</span>
+      <div class="row2"><input type="password" id="githubToken" placeholder="Leave empty to keep the current setting" autocomplete="off">
+      <button class="btn" id="clearGithub" type="button">Remove saved token</button></div>
+      <div class="hint" id="githubTokenState"></div></label>
+    <label class="check"><input type="checkbox" id="includeTeam"><span>Include review requests for my teams</span></label>
+    <h3>Tracked repositories</h3>
+    <label class="radio"><input type="radio" name="repoMode" value="all" id="repoModeAll"><span>All repositories</span></label>
+    <label class="radio"><input type="radio" name="repoMode" value="selected" id="repoModeSelected"><span>Only the repositories I choose</span></label>
+    <div id="repoPicker">
+      <div class="picker-bar">
+        <input type="text" id="repoFilter" placeholder="Filter, or type owner/name to add one" autocomplete="off">
+        <label class="check" style="margin:0"><input type="checkbox" id="showArchived"><span>Archived</span></label>
+        <button class="btn" id="reloadRepos" type="button">Reload</button>
+      </div>
+      <div class="repo-list" id="repoList"><div class="repo-empty">Loading repositories from GitHub…</div></div>
+      <div class="picker-foot"><span id="repoCount"></span>
+        <span><button class="link-button" id="onlySelected" type="button">Show selected</button> ·
+        <button class="link-button" id="clearRepos" type="button">Clear</button></span></div>
+      <div class="hint">PRs and review requests from other repositories are not shown and do not notify.</div>
+    </div>
+  </section>
+
+  <section class="pane" id="jira">
+    <h1>Jira</h1>
+    <label class="field"><span>Site</span><input type="text" id="jiraSite" placeholder="acme.atlassian.net"></label>
+    <label class="field"><span>E-mail</span><input type="email" id="jiraEmail" placeholder="you@example.com"></label>
+    <label class="field"><span>API token</span><input type="password" id="jiraToken" autocomplete="off" placeholder="Leave empty to keep the saved token">
+      <div class="hint"><span id="jiraTokenState"></span> Create one at <a href="#" data-url="https://id.atlassian.com/manage-profile/security/api-tokens">id.atlassian.com › API tokens</a>.
+        Stored in Windows Credential Manager.</div></label>
+    <label class="field"><span>Projects (optional)</span><input type="text" id="jiraProjects" placeholder="STORE, WEB">
+      <div class="hint">Comma-separated project keys PRs are linked to first.</div></label>
+    <h3>Tickets I created</h3>
+    <label class="check"><input type="checkbox" id="showsCreated"><span>Show my tickets that are in these statuses</span></label>
+    <label class="field indent"><input type="text" id="createdStatuses" placeholder="In Review, QA">
+      <div class="hint">Comma-separated status names, as Jira shows them (up to 5).</div></label>
+  </section>
+
+  <section class="pane" id="claude">
+    <h1>Claude Code</h1>
+    <p class="hint" style="font-size:13px">DevPulse reads the running sessions of Claude Code in WSL
+      (<code>~/.claude/sessions</code>). Clicking a session brings Windows Terminal to the front.</p>
+    <label class="field"><span>WSL distribution</span><input type="text" id="wslDistro" placeholder="Default distribution">
+      <div class="hint">Leave empty for your default distribution (<code>wsl -l -v</code> lists them).</div></label>
+  </section>
+
+  <section class="pane" id="notifications">
+    <h1>Notifications</h1>
+    <h3>GitHub</h3>
+    <label class="check"><input type="checkbox" data-notify="github"><span>Notify about GitHub</span></label>
+    <div class="indent">
+      <label class="check"><input type="checkbox" data-trigger="directReviewRequest"><span>Review requested from me</span></label>
+      <label class="check"><input type="checkbox" data-trigger="teamReviewRequest"><span>Review requested from my team</span></label>
+      <label class="check"><input type="checkbox" data-trigger="prHumanComment"><span>Comments on my PRs</span></label>
+      <label class="check"><input type="checkbox" data-trigger="prCopilotComment"><span>Copilot reviews and comments</span></label>
+      <label class="check"><input type="checkbox" data-trigger="prBotComment"><span>Bot comments</span></label>
+      <label class="check"><input type="checkbox" data-trigger="ciFinished"><span>CI finished on my PRs</span></label>
+    </div>
+    <h3>Jira</h3>
+    <label class="check"><input type="checkbox" data-notify="jira"><span>Notify about Jira</span></label>
+    <div class="indent">
+      <label class="check"><input type="checkbox" data-trigger="jiraHumanComment"><span>Comments on my tickets</span></label>
+      <label class="check"><input type="checkbox" data-trigger="jiraAutomationComment"><span>Automation comments</span></label>
+      <label class="check"><input type="checkbox" data-trigger="jiraCreatedTicketStatus"><span>A ticket I created reached a watched status</span></label>
+    </div>
+    <h3>Claude Code</h3>
+    <label class="check"><input type="checkbox" data-notify="claude"><span>Notify about Claude Code</span></label>
+    <div class="indent">
+      <label class="check"><input type="checkbox" data-trigger="claudeWaiting"><span>A session waits for my input</span></label>
+      <label class="check"><input type="checkbox" data-trigger="claudeFinished"><span>A session finished its work</span></label>
+    </div>
+  </section>
+
+  <footer>
+    <span class="msg" id="msg"></span>
+    <button class="btn" id="close" type="button">Close</button>
+    <button class="btn primary" id="save" type="button">Save</button>
+  </footer>
+</div>
+<script>
+(() => {
+  const post = (m) => window.ipc.postMessage(JSON.stringify(m));
+  const $ = (id) => document.getElementById(id);
+  let current = null;
+  let clearGithub = false;
+  let repos = null;          // [{name, private, archived, pushedAt}] from GitHub, or null until loaded
+  let reposError = null;
+  let reposLoading = false;
+  let selected = new Set();  // lower-cased owner/name -> kept with original case in `selectedNames`
+  const selectedNames = new Map();
+  let onlySelected = false;
+
+  const isRepo = (t) => /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(t);
+  const loadRepos = () => {
+    if (reposLoading) return;
+    reposLoading = true; reposError = null; renderRepos();
+    post({ cmd: "listRepos" });
+  };
+  const toggleRepo = (name, on) => {
+    const key = name.toLowerCase();
+    if (on) { selected.add(key); selectedNames.set(key, name); } else { selected.delete(key); selectedNames.delete(key); }
+    renderRepos();
+  };
+  function renderRepos() {
+    const mode = $("repoModeSelected").checked ? "selected" : "all";
+    $("repoPicker").classList.toggle("disabled", mode === "all");
+    const list = $("repoList");
+    const filter = $("repoFilter").value.trim().toLowerCase();
+    const showArchived = $("showArchived").checked;
+    const known = new Map((repos || []).map((r) => [r.name.toLowerCase(), r]));
+    // Chosen repositories GitHub did not list (no access any more, or typed by hand) stay visible.
+    const extra = [...selectedNames.values()].filter((n) => !known.has(n.toLowerCase())).map((n) => ({ name: n, missing: true }));
+    let items = [...extra, ...(repos || [])].filter((r) => showArchived || !r.archived || selected.has(r.name.toLowerCase()));
+    if (onlySelected) items = items.filter((r) => selected.has(r.name.toLowerCase()));
+    if (filter) items = items.filter((r) => r.name.toLowerCase().includes(filter));
+    const rows = items.map((r) => {
+      const [owner, name] = r.name.split("/");
+      const on = selected.has(r.name.toLowerCase());
+      const tags = [r.private ? "private" : "", r.archived ? "archived" : "", r.missing ? "not in your list" : ""].filter(Boolean)
+        .map((t) => `<span class="tag">${t}</span>`).join("");
+      return `<label class="repo"><input type="checkbox" data-repo="${esc(r.name)}" ${on ? "checked" : ""}>
+        <span class="repo-name"><span class="owner">${esc(owner)}/</span>${esc(name)}</span>${tags}</label>`;
+    });
+    const typed = $("repoFilter").value.trim();
+    if (typed && isRepo(typed) && !known.has(typed.toLowerCase()) && !selected.has(typed.toLowerCase())) {
+      rows.unshift(`<label class="repo"><input type="checkbox" data-repo="${esc(typed)}"><span class="repo-name">Add <b>${esc(typed)}</b></span></label>`);
+    }
+    let status = "";
+    if (reposLoading && !repos) status = "Loading repositories from GitHub…";
+    else if (reposError) status = `Could not load the repositories: ${reposError}. You can still type owner/name above.`;
+    else if (!rows.length) status = filter || onlySelected ? "No repository matches." : "No repositories.";
+    list.innerHTML = (status ? `<div class="repo-empty">${esc(status)}</div>` : "") + rows.join("");
+    $("repoCount").textContent = `${selected.size} selected` + (repos ? ` of ${repos.length}` : "");
+    $("onlySelected").textContent = onlySelected ? "Show all" : "Show selected";
+  }
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("active", x === b));
+    document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("active", p.id === b.dataset.pane));
+    if (b.dataset.pane === "github" && repos === null && !reposError) loadRepos();
+  }));
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("[data-url]");
+    if (a) { e.preventDefault(); post({ cmd: "open", url: a.dataset.url }); }
+  });
+
+  const list = (text) => text.split(",").map((s) => s.trim()).filter(Boolean);
+
+  window.devpulse = {
+    load({ settings, hasJiraToken, hasGithubToken }) {
+      current = settings;
+      clearGithub = false;
+      $("refreshMinutes").value = Math.round(settings.refreshInterval / 60);
+      $("launchAtLogin").checked = settings.launchAtLogin;
+      $("hotkeyEnabled").checked = settings.hotkeyEnabled;
+      $("keepOpen").checked = settings.keepOpen;
+      document.querySelectorAll("[data-source]").forEach((c) => c.checked = settings.sourceEnabled[c.dataset.source] !== false);
+      document.querySelectorAll("[data-notify]").forEach((c) => c.checked = settings.notificationsEnabled[c.dataset.notify] !== false);
+      document.querySelectorAll("[data-trigger]").forEach((c) => c.checked = !!settings.triggers[c.dataset.trigger]);
+      $("includeTeam").checked = settings.includeTeamReviewRequests;
+      selected = new Set(); selectedNames.clear();
+      (settings.trackedRepos || []).forEach((n) => { selected.add(n.toLowerCase()); selectedNames.set(n.toLowerCase(), n); });
+      $(selected.size ? "repoModeSelected" : "repoModeAll").checked = true;
+      renderRepos();
+      $("githubToken").value = "";
+      $("githubTokenState").textContent = hasGithubToken ? "A token is saved and used instead of the gh login." : "No token saved: the gh login is used.";
+      $("clearGithub").style.display = hasGithubToken ? "" : "none";
+      $("jiraSite").value = settings.jiraSite;
+      $("jiraEmail").value = settings.jiraEmail;
+      $("jiraToken").value = "";
+      $("jiraTokenState").textContent = hasJiraToken ? "A token is saved." : "No token saved yet.";
+      $("jiraProjects").value = settings.jiraProjects.join(", ");
+      $("showsCreated").checked = settings.showsCreatedTickets;
+      $("createdStatuses").value = settings.createdTicketStatuses.join(", ");
+      $("wslDistro").value = settings.wslDistro;
+    },
+    repos(answer) {
+      reposLoading = false;
+      if (answer.ok) { repos = answer.repos; reposError = null; } else { reposError = answer.error; }
+      renderRepos();
+    },
+    saved(ok, text) {
+      $("msg").textContent = text;
+      $("msg").classList.toggle("error", !ok);
+      setTimeout(() => { if ($("msg").textContent === text) $("msg").textContent = ""; }, 4000);
+    },
+  };
+
+  $("clearGithub").addEventListener("click", () => {
+    clearGithub = true;
+    $("githubTokenState").textContent = "The saved token will be removed when you save.";
+    $("clearGithub").style.display = "none";
+  });
+
+  $("repoList").addEventListener("change", (e) => {
+    const box = e.target.closest("[data-repo]");
+    if (!box) return;
+    toggleRepo(box.dataset.repo, box.checked);
+    if (box.checked && isRepo($("repoFilter").value.trim())) $("repoFilter").value = "";
+    renderRepos();
+  });
+  $("repoFilter").addEventListener("input", renderRepos);
+  $("showArchived").addEventListener("change", renderRepos);
+  $("reloadRepos").addEventListener("click", () => { repos = null; loadRepos(); });
+  $("onlySelected").addEventListener("click", () => { onlySelected = !onlySelected; renderRepos(); });
+  $("clearRepos").addEventListener("click", () => { selected.clear(); selectedNames.clear(); renderRepos(); });
+  document.querySelectorAll("[name=repoMode]").forEach((r) => r.addEventListener("change", () => {
+    if ($("repoModeSelected").checked && repos === null) loadRepos();
+    renderRepos();
+  }));
+
+  $("save").addEventListener("click", () => {
+    if (!current) return;
+    if ($("repoModeSelected").checked && selected.size === 0) {
+      window.devpulse.saved(false, "Choose at least one repository, or track all of them");
+      return;
+    }
+    const s = structuredClone(current);
+    s.refreshInterval = Math.min(30, Math.max(1, Number($("refreshMinutes").value) || 2)) * 60;
+    s.launchAtLogin = $("launchAtLogin").checked;
+    s.hotkeyEnabled = $("hotkeyEnabled").checked;
+    s.keepOpen = $("keepOpen").checked;
+    document.querySelectorAll("[data-source]").forEach((c) => s.sourceEnabled[c.dataset.source] = c.checked);
+    document.querySelectorAll("[data-notify]").forEach((c) => s.notificationsEnabled[c.dataset.notify] = c.checked);
+    document.querySelectorAll("[data-trigger]").forEach((c) => s.triggers[c.dataset.trigger] = c.checked);
+    s.includeTeamReviewRequests = $("includeTeam").checked;
+    s.trackedRepos = $("repoModeSelected").checked ? [...selectedNames.values()] : [];
+    s.jiraSite = $("jiraSite").value.trim();
+    s.jiraEmail = $("jiraEmail").value.trim();
+    s.jiraProjects = list($("jiraProjects").value);
+    s.showsCreatedTickets = $("showsCreated").checked;
+    s.createdTicketStatuses = list($("createdStatuses").value);
+    s.wslDistro = $("wslDistro").value.trim();
+    post({ cmd: "save", settings: s, jiraToken: $("jiraToken").value.trim(), githubToken: $("githubToken").value.trim(), clearGithubToken: clearGithub });
+  });
+  $("close").addEventListener("click", () => post({ cmd: "close" }));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") post({ cmd: "close" }); });
+  post({ cmd: "ready" });
+})();
+</script>
+</body>
+</html>

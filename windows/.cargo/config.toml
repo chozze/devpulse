@@ -1,0 +1,7 @@
+# Cross-compiles for Windows: `cargo build --release` from Linux/WSL links with rust-lld
+# against the Windows SDK unpacked by xwin (build.rs finds it in ~/.xwin or $XWIN_DIR).
+[build]
+target = "x86_64-pc-windows-msvc"
+
+[target.x86_64-pc-windows-msvc]
+linker = "rust-lld"

@@ -1,0 +1,29 @@
+[package]
+name = "devpulse-windows"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+base64 = "0.23.1"
+chrono = { version = "0.4.45", default-features = false, features = ["serde", "clock", "std"] }
+global-hotkey = "0.11.0"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+native-tls = "0.2.18"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+tao = "0.37.3"
+tauri-winrt-notification = "0.8.1"
+tray-icon = "0.26.1"
+ureq = { version = "3.6.0", default-features = false, features = ["native-tls", "json"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security_Credentials", "Win32_UI_WindowsAndMessaging", "Win32_System_Threading", "Win32_UI_Shell"] }
+winreg = "0.56.0"
+wry = "0.57.4"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "s"
+
+[build-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
